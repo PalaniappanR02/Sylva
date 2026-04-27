@@ -2,10 +2,10 @@
 
 /**
  * @fileOverview A robust Genkit flow for identifying plants from an image.
- * Uses explicit model referencing for maximum reliability.
+ * Uses explicit string model identifiers for maximum reliability in Genkit 1.x.
  */
 
-import { ai, googleAIPlugin } from '@/ai/genkit';
+import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 
 const IdentifyPlantFromImageOutputSchema = z.object({
@@ -21,12 +21,12 @@ export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImage
 export async function identifyPlantFromImage(input: { photoDataUri: string }): Promise<IdentifyPlantFromImageOutput> {
   try {
     const response = await ai.generate({
-      model: googleAIPlugin.model('gemini-1.5-flash'),
+      // Using the robust string identifier for the Google AI plugin's Gemini 1.5 Flash model
+      model: 'googleai/gemini-1.5-flash',
       prompt: [
         {
           media: {
             url: input.photoDataUri,
-            contentType: 'image/jpeg',
           },
         },
         {
@@ -42,18 +42,6 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
       output: {
         schema: IdentifyPlantFromImageOutputSchema,
       },
-      config: {
-        safetySettings: [
-          {
-            category: 'HARM_CATEGORY_DANGEROUS_CONTENT',
-            threshold: 'BLOCK_ONLY_HIGH',
-          },
-          {
-            category: 'HARM_CATEGORY_HARASSMENT',
-            threshold: 'BLOCK_ONLY_HIGH',
-          }
-        ]
-      }
     });
 
     const output = response.output;
@@ -63,6 +51,10 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
     return output;
   } catch (error: any) {
     console.error("AI Generation Error:", error);
-    throw new Error(error.message || "The identification service is temporarily unavailable.");
+    // Extract a meaningful error message for the UI toast
+    const message = error.message?.includes('Model') 
+      ? "AI Model Resolution Error: Please verify your Gemini API key and configuration."
+      : (error.message || "The identification service is temporarily unavailable.");
+    throw new Error(message);
   }
 }

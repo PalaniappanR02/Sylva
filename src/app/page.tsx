@@ -67,6 +67,7 @@ export default function Home() {
       let longitude: number | undefined;
       let locationName: string | undefined;
 
+      // Geolocation step
       try {
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000, enableHighAccuracy: true });
@@ -77,10 +78,13 @@ export default function Home() {
         const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`);
         if (geoRes.ok) {
           const geoData = await geoRes.json();
-          locationName = geoData.address.city || geoData.address.town || geoData.address.suburb || geoData.address.village || "Local Habitat";
+          locationName = geoData.display_name || "Local Habitat";
         }
       } catch (err) {
-        // Location is non-critical, we continue
+        toast({
+          title: "Location unavailable",
+          description: "Scan saved without precise coordinates.",
+        });
       }
 
       // Step 1: AI Identification
@@ -96,12 +100,12 @@ export default function Home() {
         return;
       }
 
-      // Step 2: Image Upload
+      // Step 2: Image Upload to Firebase Storage
       const storageRef = ref(storage, `users/${user.uid}/scans/${Date.now()}.jpg`);
       await uploadString(storageRef, dataUri, 'data_url');
       const imageUrl = await getDownloadURL(storageRef);
 
-      // Step 3: Record Creation
+      // Step 3: Record Creation in Firestore
       const scanData: PlantScan = {
         ...result,
         userId: user.uid,
@@ -132,7 +136,7 @@ export default function Home() {
       toast({
         variant: "destructive",
         title: "Identification Failed",
-        description: error.message || "An unexpected error occurred. Please try again with a clearer photo.",
+        description: error.message || "An unexpected error occurred. Please try again.",
       });
     } finally {
       setIsProcessing(false);
@@ -160,7 +164,7 @@ export default function Home() {
           <h1 className="text-5xl font-extrabold tracking-tighter text-white">Sylva</h1>
         </div>
         <p className="text-muted-foreground text-lg max-w-xl">
-          Track your botanical discoveries and explore biodiversity in real-time.
+          Track botanical discoveries and map biodiversity in real-time.
         </p>
       </header>
 
