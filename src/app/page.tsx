@@ -94,7 +94,7 @@ export default function Home() {
         toast({
           variant: "destructive",
           title: "Not a Plant",
-          description: result.description || "The AI couldn't find a plant in this photo.",
+          description: "Gemini couldn't find a botanical species in this photo.",
         });
         setIsProcessing(false);
         return;
@@ -129,7 +129,7 @@ export default function Home() {
       
       toast({
         title: "Success!",
-        description: `${result.commonName} added to your discoveries.`,
+        description: `${result.commonName} added to your forest discoveries.`,
       });
     } catch (error: any) {
       console.error("Identification Error:", error);

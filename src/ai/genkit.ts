@@ -3,10 +3,12 @@ import { googleAI } from '@genkit-ai/google-genai';
 
 /**
  * Standard Genkit 1.x initialization.
- * Using a simple initialization pattern that works consistently across server and dev environments.
+ * We export the plugin instance to ensure reliable model resolution.
  */
+export const googleAIPlugin = googleAI();
+
 export const ai = genkit({
   plugins: [
-    googleAI()
+    googleAIPlugin
   ],
 });
