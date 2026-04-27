@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview A robust Genkit flow for identifying plants from an image.
@@ -64,6 +65,7 @@ const identifyPlantFlow = ai.defineFlow(
     outputSchema: IdentifyPlantFromImageOutputSchema,
   },
   async (input) => {
+    // Standardized model identifier for Genkit 1.x
     const { output } = await identifyPlantPrompt(input, {
       model: 'googleai/gemini-1.5-flash',
     });
