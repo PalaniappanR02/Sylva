@@ -22,7 +22,6 @@ export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImage
 export async function identifyPlantFromImage(input: { photoDataUri: string }): Promise<IdentifyPlantFromImageOutput> {
   try {
     const response = await ai.generate({
-      // Standardizing to 'gemini-1.5-flash' which is the most stable identifier in this environment
       model: 'googleai/gemini-1.5-flash',
       prompt: [
         {

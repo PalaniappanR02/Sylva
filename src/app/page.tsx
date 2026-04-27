@@ -20,6 +20,13 @@ const BioMap = dynamic(() => import('@/components/BioMap'), {
   loading: () => <div className="h-[400px] w-full glass-dark flex items-center justify-center rounded-2xl"><Loader2 className="animate-spin text-primary" /></div>
 });
 
+export type PlantResultData = IdentifyPlantFromImageOutput & { 
+  photoUrl: string; 
+  latitude?: number; 
+  longitude?: number; 
+  locationName?: string; 
+};
+
 export interface PlantScan extends IdentifyPlantFromImageOutput {
   id?: string;
   userId: string;
@@ -32,7 +39,7 @@ export interface PlantScan extends IdentifyPlantFromImageOutput {
 
 export default function Home() {
   const [isProcessing, setIsProcessing] = useState(false);
-  const [currentResult, setCurrentResult] = useState<(IdentifyPlantFromImageOutput & { photoUrl: string; latitude?: number; longitude?: number; locationName?: string; }) | null>(null);
+  const [currentResult, setCurrentResult] = useState<PlantResultData | null>(null);
   const [viewMode, setViewMode] = useState<'gallery' | 'map'>('gallery');
   const { toast } = useToast();
   const auth = useAuth();
@@ -68,10 +75,13 @@ export default function Home() {
       let longitude: number | undefined;
       let locationName: string | undefined;
 
-      // Geolocation
+      // 1. GEOLOCATION (Section 2)
       try {
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000, enableHighAccuracy: true });
+          navigator.geolocation.getCurrentPosition(resolve, reject, { 
+            timeout: 10000, 
+            enableHighAccuracy: true 
+          });
         });
         latitude = pos.coords.latitude;
         longitude = pos.coords.longitude;
@@ -81,17 +91,17 @@ export default function Home() {
         });
         if (geoRes.ok) {
           const geoData = await geoRes.json();
-          locationName = geoData?.address?.suburb || geoData?.address?.city || geoData?.address?.town || "Local Habitat";
+          locationName = geoData?.address?.suburb || geoData?.address?.city || geoData?.address?.town || geoData?.display_name || "Local Habitat";
         }
       } catch (err) {
         console.warn("Location error:", err);
         toast({
           title: "Location unavailable",
-          description: "Scan saved without precise coordinates.",
+          description: "Scan saved without coordinates.",
         });
       }
 
-      // AI Identification
+      // 2. AI IDENTIFICATION
       const result = await identifyPlantFromImage({ photoDataUri: dataUri });
       
       if (!result.isPlant) {
@@ -104,13 +114,13 @@ export default function Home() {
         return;
       }
 
-      // Storage Upload
+      // 3. STORAGE UPLOAD (Section 4)
       const storagePath = `users/${user.uid}/scans/${Date.now()}.jpg`;
       const storageRef = ref(storage, storagePath);
       await uploadString(storageRef, dataUri, 'data_url');
       const imageUrl = await getDownloadURL(storageRef);
 
-      // Firestore Record
+      // 4. FIRESTORE RECORD
       const scanData: PlantScan = {
         ...result,
         userId: user.uid,
@@ -134,7 +144,7 @@ export default function Home() {
       
       toast({
         title: "Success!",
-        description: `${result.commonName} added to your discoveries.`,
+        description: `${result.commonName} added to your forest discoveries.`,
       });
     } catch (error: any) {
       console.error("Discovery Error:", error);
@@ -153,7 +163,7 @@ export default function Home() {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="flex flex-col items-center space-y-4">
           <Loader2 className="w-10 h-10 animate-spin text-primary" />
-          <p className="text-muted-foreground animate-pulse">Initializing Sylva...</p>
+          <p className="text-muted-foreground animate-pulse">Initializing Sylva Environment...</p>
         </div>
       </div>
     );
@@ -169,7 +179,7 @@ export default function Home() {
           <h1 className="text-5xl font-extrabold tracking-tighter text-white">Sylva</h1>
         </div>
         <p className="text-muted-foreground text-lg max-w-xl">
-          Track botanical discoveries and map biodiversity for SDG 15.
+          Track botanical discoveries and map biodiversity for SDG 15: Life on Land.
         </p>
       </header>
 
@@ -205,7 +215,7 @@ export default function Home() {
             BioMap
           </Button>
         </div>
-        <span className="text-sm text-muted-foreground">{(history || []).length} Discovery Points</span>
+        <span className="text-sm text-muted-foreground">{(history || []).length} Species Logged</span>
       </div>
 
       {viewMode === 'gallery' ? (
@@ -225,9 +235,9 @@ export default function Home() {
       {!currentResult && !isProcessing && viewMode === 'gallery' && (
         <section className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-12">
           {[
-            { icon: Sprout, label: "AI Analysis", desc: "Professional botanical identification using Gemini Flash." },
-            { icon: ShieldCheck, label: "Conservation", desc: "Monitoring species status to protect Life on Land." },
-            { icon: MapIcon, label: "Geo-Mapping", desc: "Visualize biodiversity hotspots in your local environment." }
+            { icon: Sprout, label: "AI Analysis", desc: "Scientific identification using Gemini 1.5 Flash." },
+            { icon: ShieldCheck, label: "Conservation", desc: "Real-time monitoring of species conservation status." },
+            { icon: MapIcon, label: "Geo-Mapping", desc: "Visualize biodiversity hotspots in your local habitat." }
           ].map((feature, i) => (
             <div key={i} className="glass-dark p-6 rounded-2xl border-white/5 space-y-3">
               <feature.icon className="w-8 h-8 text-accent" />

@@ -26,13 +26,9 @@
     "providers": ["anonymous"]
   },
   "firestore": {
-    "structure": [
-      {
-        "path": "/users/{userId}/plantScans/{plantScanId}",
-        "definition": {
-          "entityName": "PlantScan"
-        }
-      }
-    ]
+    "/users/{userId}/plantScans/{plantScanId}": {
+      "schema": "#/entities/PlantScan",
+      "description": "User-owned botanical discovery records."
+    }
   }
 }
