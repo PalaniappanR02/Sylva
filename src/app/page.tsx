@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -39,6 +38,7 @@ export interface PlantScan extends IdentifyPlantFromImageOutput {
 
 export default function Home() {
   const [isProcessing, setIsProcessing] = useState(false);
+  const [processingStep, setProcessingStep] = useState<string>('');
   const [currentResult, setCurrentResult] = useState<PlantResultData | null>(null);
   const [viewMode, setViewMode] = useState<'gallery' | 'map'>('gallery');
   const { toast } = useToast();
@@ -68,6 +68,7 @@ export default function Home() {
     if (!user || !db || !storage) return;
 
     setIsProcessing(true);
+    setProcessingStep('Locating...');
     setCurrentResult(null);
 
     try {
@@ -75,11 +76,11 @@ export default function Home() {
       let longitude: number | undefined;
       let locationName: string | undefined;
 
-      // 1. GEOLOCATION (Section 2)
+      // 1. GEOLOCATION (Reduced timeout for speed)
       try {
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, { 
-            timeout: 10000, 
+            timeout: 3000, // Faster timeout
             enableHighAccuracy: true 
           });
         });
@@ -94,14 +95,11 @@ export default function Home() {
           locationName = geoData?.address?.suburb || geoData?.address?.city || geoData?.address?.town || geoData?.display_name || "Local Habitat";
         }
       } catch (err) {
-        console.warn("Location error:", err);
-        toast({
-          title: "Location unavailable",
-          description: "Scan saved without coordinates.",
-        });
+        console.warn("Location error or timeout:", err);
       }
 
       // 2. AI IDENTIFICATION
+      setProcessingStep('Identifying...');
       const result = await identifyPlantFromImage({ photoDataUri: dataUri });
       
       if (!result.isPlant) {
@@ -111,10 +109,12 @@ export default function Home() {
           description: "Gemini couldn't find a botanical species in this photo.",
         });
         setIsProcessing(false);
+        setProcessingStep('');
         return;
       }
 
-      // 3. STORAGE UPLOAD (Section 4)
+      // 3. STORAGE UPLOAD
+      setProcessingStep('Saving...');
       const storagePath = `users/${user.uid}/scans/${Date.now()}.jpg`;
       const storageRef = ref(storage, storagePath);
       await uploadString(storageRef, dataUri, 'data_url');
@@ -155,6 +155,7 @@ export default function Home() {
       });
     } finally {
       setIsProcessing(false);
+      setProcessingStep('');
     }
   };
 
@@ -184,10 +185,18 @@ export default function Home() {
       </header>
 
       <section className="flex flex-col items-center space-y-8">
-        <ImageInput 
-          onImageSelected={handleIdentification} 
-          isProcessing={isProcessing} 
-        />
+        <div className="relative w-full max-w-2xl">
+          <ImageInput 
+            onImageSelected={handleIdentification} 
+            isProcessing={isProcessing} 
+          />
+          {isProcessing && (
+            <div className="absolute inset-0 bg-black/40 backdrop-blur-sm rounded-2xl flex flex-col items-center justify-center space-y-3 z-50">
+              <Loader2 className="w-10 h-10 animate-spin text-primary" />
+              <p className="font-bold text-white tracking-widest uppercase text-xs">{processingStep}</p>
+            </div>
+          )}
+        </div>
         
         {currentResult && (
           <div className="w-full max-w-4xl pt-8">

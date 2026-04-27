@@ -20,7 +20,7 @@ export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImage
 
 export async function identifyPlantFromImage(input: { photoDataUri: string }): Promise<IdentifyPlantFromImageOutput> {
   const maxRetries = 3;
-  let currentDelay = 2000;
+  let currentDelay = 1000; // Reduced initial delay for faster feedback
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
@@ -35,8 +35,6 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
           {
             text: `You are an expert botanist and conservationist specializing in SDG 15 (Life on Land). 
             Analyze the image and provide a highly accurate species identification.
-            
-            Return ONLY valid JSON. Do not include any markdown formatting like \`\`\`json or any conversational text.
             
             If the image is not a plant, tree, or flower, set isPlant to false.
             Focus on scientific accuracy to support global biodiversity monitoring.`,
