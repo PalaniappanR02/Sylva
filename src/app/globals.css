@@ -52,3 +52,20 @@
 .glass-accent {
   @apply bg-accent/20 backdrop-blur-md border border-accent/30;
 }
+
+/* Leaflet Dark Theme Overrides */
+.leaflet-container {
+  @apply rounded-2xl border border-white/10;
+  background: transparent !important;
+}
+
+.leaflet-popup-content-wrapper {
+  @apply glass-dark text-white rounded-xl border-none;
+}
+
+.leaflet-popup-tip {
+  @apply bg-black/50;
+}
+
+/* Import Leaflet CSS */
+@import url('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');

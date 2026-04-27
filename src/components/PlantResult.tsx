@@ -1,7 +1,8 @@
+
 'use client';
 
 import React from 'react';
-import { TreeDeciduous, Info, Globe, ShieldCheck } from 'lucide-react';
+import { TreeDeciduous, Info, MapPin, ShieldCheck } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 
@@ -12,6 +13,7 @@ interface PlantResultProps {
     conservationStatus: string;
     description?: string;
     photoUrl: string;
+    locationName?: string;
   };
 }
 
@@ -19,17 +21,23 @@ export const PlantResult: React.FC<PlantResultProps> = ({ result }) => {
   return (
     <Card className="glass-accent border-accent/20 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
       <div className="grid md:grid-cols-2 gap-0">
-        <div className="relative aspect-square md:aspect-auto h-full min-h-[300px]">
+        <div className="relative aspect-square md:aspect-auto h-full min-h-[350px]">
           <img 
             src={result.photoUrl} 
             alt={result.commonName} 
             className="absolute inset-0 w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
-          <div className="absolute bottom-4 left-4">
-            <Badge className="bg-accent/90 text-accent-foreground font-bold px-3 py-1">
+          <div className="absolute bottom-4 left-4 flex flex-col gap-2">
+            <Badge className="bg-accent/90 text-accent-foreground font-bold px-3 py-1 self-start">
               NEW DISCOVERY
             </Badge>
+            {result.locationName && (
+              <div className="flex items-center text-white text-xs font-medium">
+                <MapPin className="w-3 h-3 mr-1 text-accent" />
+                {result.locationName}
+              </div>
+            )}
           </div>
         </div>
         
@@ -60,8 +68,8 @@ export const PlantResult: React.FC<PlantResultProps> = ({ result }) => {
               </div>
               <div>
                 <p className="text-xs font-semibold text-white/40 uppercase mb-1">Description</p>
-                <p className="text-sm text-white/80 line-clamp-3 hover:line-clamp-none transition-all cursor-default">
-                  {result.description || "Every identification contributes to our digital herbarium, supporting biodiversity awareness."}
+                <p className="text-sm text-white/80 line-clamp-3">
+                  {result.description}
                 </p>
               </div>
             </div>

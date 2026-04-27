@@ -1,22 +1,47 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Leaf, Sprout, ShieldCheck, TreeDeciduous, Loader2 } from 'lucide-react';
+import dynamic from 'next/dynamic';
+import { Leaf, Sprout, ShieldCheck, TreeDeciduous, Loader2, Map as MapIcon, Grid } from 'lucide-react';
 import { ImageInput } from '@/components/ImageInput';
 import { PlantResult } from '@/components/PlantResult';
 import { RecentScans } from '@/components/RecentScans';
-import { identifyPlantFromImage } from '@/ai/flows/identify-plant-from-image';
+import { identifyPlantFromImage, IdentifyPlantFromImageOutput } from '@/ai/flows/identify-plant-from-image';
 import { useToast } from '@/hooks/use-toast';
-import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
+import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking, useStorage } from '@/firebase';
 import { signInAnonymously } from 'firebase/auth';
-import { collection, query, orderBy, limit, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, limit, serverTimestamp, FieldValue } from 'firebase/firestore';
+import { ref, uploadString, getDownloadURL } from 'firebase/storage';
+import { Button } from '@/components/ui/button';
+
+const BioMap = dynamic(() => import('@/components/BioMap'), { 
+  ssr: false,
+  loading: () => <div className="h-[400px] w-full glass-dark flex items-center justify-center rounded-2xl"><Loader2 className="animate-spin text-primary" /></div>
+});
+
+export interface PlantScan {
+  id?: string;
+  userId: string;
+  imageUrl: string;
+  commonName: string;
+  scientificName: string;
+  conservationStatus: string;
+  description: string;
+  timestamp: FieldValue;
+  latitude?: number;
+  longitude?: number;
+  locationName?: string;
+}
 
 export default function Home() {
   const [isProcessing, setIsProcessing] = useState(false);
-  const [currentResult, setCurrentResult] = useState<any | null>(null);
+  const [currentResult, setCurrentResult] = useState<PlantScan | null>(null);
+  const [viewMode, setViewMode] = useState<'gallery' | 'map'>('gallery');
   const { toast } = useToast();
   const auth = useAuth();
   const db = useFirestore();
+  const storage = useStorage();
   const { user, isUserLoading } = useUser();
 
   useEffect(() => {
@@ -30,66 +55,89 @@ export default function Home() {
     return query(
       collection(db, 'users', user.uid, 'plantScans'),
       orderBy('timestamp', 'desc'),
-      limit(12)
+      limit(24)
     );
   }, [db, user?.uid]);
 
-  const { data: history } = useCollection(scansQuery);
+  const { data: history } = useCollection<PlantScan>(scansQuery);
 
   const handleIdentification = async (dataUri: string) => {
-    if (!user || !db) {
-      toast({
-        variant: "destructive",
-        title: "Session Initializing",
-        description: "Please wait a moment while we set up your secure session.",
-      });
-      return;
-    }
+    if (!user || !db || !storage) return;
 
     setIsProcessing(true);
     setCurrentResult(null);
 
     try {
+      // 1. Get Geolocation
+      let latitude: number | undefined;
+      let longitude: number | undefined;
+      let locationName: string | undefined;
+
+      try {
+        const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
+          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 });
+        });
+        latitude = pos.coords.latitude;
+        longitude = pos.coords.longitude;
+
+        // Reverse Geocode
+        const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`);
+        const geoData = await geoRes.json();
+        locationName = geoData.address.city || geoData.address.town || geoData.address.suburb || "Local Habitat";
+      } catch (err) {
+        toast({
+          title: "Location unavailable",
+          description: "Scan saved without coordinates.",
+        });
+      }
+
+      // 2. AI Identification
       const result = await identifyPlantFromImage({ photoDataUri: dataUri });
       
       if (!result.isPlant) {
         toast({
           variant: "destructive",
           title: "Identification Failed",
-          description: result.description || "The photo doesn't appear to contain a plant. Please try a clearer angle.",
+          description: result.description || "No plant detected.",
         });
         setIsProcessing(false);
         return;
       }
 
-      const scanData = {
+      // 3. Upload to Storage
+      const storageRef = ref(storage, `users/${user.uid}/scans/${Date.now()}.jpg`);
+      await uploadString(storageRef, dataUri, 'data_url');
+      const imageUrl = await getDownloadURL(storageRef);
+
+      // 4. Save to Firestore
+      const scanData: PlantScan = {
         userId: user.uid,
-        imageUrl: dataUri,
+        imageUrl,
         commonName: result.commonName,
         scientificName: result.scientificName,
         conservationStatus: result.conservationStatus,
         description: result.description,
         timestamp: serverTimestamp(),
+        latitude,
+        longitude,
+        locationName,
       };
 
       const userScansRef = collection(db, "users", user.uid, "plantScans");
       addDocumentNonBlocking(userScansRef, scanData);
       
-      setCurrentResult({
-        ...scanData,
-        photoUrl: dataUri
-      });
+      setCurrentResult(scanData);
       
       toast({
         title: "Success!",
-        description: `${result.commonName} added to your herbarium.`,
+        description: `${result.commonName} added to your forest.`,
       });
-    } catch (error: any) {
-      console.error("Handle Identification Error:", error);
+    } catch (error) {
+      console.error(error);
       toast({
         variant: "destructive",
-        title: "Service Unavailable",
-        description: "The AI service is currently busy or unreachable. Please try again in a moment.",
+        title: "Service Error",
+        description: "Something went wrong. Please try again.",
       });
     } finally {
       setIsProcessing(false);
@@ -114,7 +162,7 @@ export default function Home() {
           <h1 className="text-5xl font-extrabold tracking-tighter text-white">Sylva</h1>
         </div>
         <p className="text-muted-foreground text-lg max-w-xl">
-          Your personal digital herbarium. Discover local flora and contribute to SDG 15 biodiversity awareness.
+          Track your botanical discoveries and explore biodiversity in real-time.
         </p>
       </header>
 
@@ -126,17 +174,56 @@ export default function Home() {
         
         {currentResult && (
           <div className="w-full max-w-4xl pt-8">
-            <PlantResult result={currentResult} />
+            <PlantResult result={{
+              ...currentResult,
+              photoUrl: currentResult.imageUrl
+            }} />
           </div>
         )}
       </section>
 
-      {!currentResult && !isProcessing && (
+      <div className="flex items-center justify-between border-t border-white/5 pt-12">
+        <div className="flex items-center space-x-4">
+          <Button 
+            variant={viewMode === 'gallery' ? 'default' : 'ghost'} 
+            onClick={() => setViewMode('gallery')}
+            className="rounded-full"
+          >
+            <Grid className="w-4 h-4 mr-2" />
+            Gallery
+          </Button>
+          <Button 
+            variant={viewMode === 'map' ? 'default' : 'ghost'} 
+            onClick={() => setViewMode('map')}
+            className="rounded-full"
+          >
+            <MapIcon className="w-4 h-4 mr-2" />
+            BioMap
+          </Button>
+        </div>
+        <span className="text-sm text-muted-foreground">{(history || []).length} Discovery Points</span>
+      </div>
+
+      {viewMode === 'gallery' ? (
+        <footer className="mt-auto">
+          <RecentScans scans={(history || []).map(s => ({ 
+            ...s, 
+            photoUrl: s.imageUrl,
+            timestamp: (s.timestamp as any)?.toMillis?.() || Date.now()
+          }))} />
+        </footer>
+      ) : (
+        <section className="h-[500px] w-full animate-in fade-in duration-700">
+          <BioMap scans={(history || []).filter(s => s.latitude && s.longitude)} />
+        </section>
+      )}
+
+      {!currentResult && !isProcessing && viewMode === 'gallery' && (
         <section className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-12">
           {[
-            { icon: Sprout, label: "AI Analysis", desc: "Instantly identify plant species with Gemini 1.5 Flash vision." },
-            { icon: ShieldCheck, label: "SDG 15", desc: "Learn about conservation status and species vulnerability." },
-            { icon: Leaf, label: "Forest Vault", desc: "Keep a persistent history of every botanical discovery." }
+            { icon: Sprout, label: "AI Analysis", desc: "Instantly identify plant species with Gemini Vision." },
+            { icon: ShieldCheck, label: "SDG 15", desc: "Monitor conservation status and habitat health." },
+            { icon: MapIcon, label: "Geo-Mapping", desc: "Map your journey through local biodiversity hotspots." }
           ].map((feature, i) => (
             <div key={i} className="glass-dark p-6 rounded-2xl border-white/5 space-y-3">
               <feature.icon className="w-8 h-8 text-accent" />
@@ -146,14 +233,6 @@ export default function Home() {
           ))}
         </section>
       )}
-
-      <footer className="mt-auto pt-16">
-        <RecentScans scans={(history || []).map(s => ({ 
-          ...s, 
-          photoUrl: s.imageUrl,
-          timestamp: s.timestamp?.toMillis?.() || Date.now()
-        }))} />
-      </footer>
     </main>
   );
 }
