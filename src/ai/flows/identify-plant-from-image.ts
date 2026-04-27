@@ -8,7 +8,7 @@
  * - IdentifyPlantFromImageOutput - Output schema for the identification.
  */
 
-import { ai, googleAIPlugin } from '@/ai/genkit';
+import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 
 const IdentifyPlantFromImageInputSchema = z.object({
@@ -35,9 +35,11 @@ export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImage
 
 /**
  * Prompt definition for plant identification.
+ * Moving the model definition here for better stability in Genkit 1.x.
  */
 const identifyPlantPrompt = ai.definePrompt({
   name: 'identifyPlantPrompt',
+  model: 'googleai/gemini-1.5-flash',
   input: { schema: IdentifyPlantFromImageInputSchema },
   output: { schema: IdentifyPlantFromImageOutputSchema },
   config: {
@@ -75,10 +77,8 @@ const identifyPlantFlow = ai.defineFlow(
     outputSchema: IdentifyPlantFromImageOutputSchema,
   },
   async (input) => {
-    // Using the explicit plugin model getter to ensure correct API resolution
-    const { output } = await identifyPlantPrompt(input, {
-      model: googleAIPlugin.model('gemini-1.5-flash'),
-    });
+    // Calling the prompt which already has the model configured.
+    const { output } = await identifyPlantPrompt(input);
 
     if (!output) {
       throw new Error("The AI was unable to generate an identification result.");
