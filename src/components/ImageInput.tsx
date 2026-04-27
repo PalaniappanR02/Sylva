@@ -1,0 +1,190 @@
+
+'use client';
+
+import React, { useRef, useState, useCallback } from 'react';
+import { Camera, Upload, X, RefreshCw, Leaf } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
+
+interface ImageInputProps {
+  onImageSelected: (dataUri: string) => void;
+  isProcessing: boolean;
+}
+
+export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProcessing }) => {
+  const [mode, setMode] = useState<'idle' | 'webcam' | 'preview'>('idle');
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const startWebcam = async () => {
+    setMode('webcam');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+    } catch (err) {
+      console.error("Error accessing webcam:", err);
+      setMode('idle');
+    }
+  };
+
+  const stopWebcam = () => {
+    if (videoRef.current && videoRef.current.srcObject) {
+      const stream = videoRef.current.srcObject as MediaStream;
+      stream.getTracks().forEach(track => track.stop());
+    }
+  };
+
+  const capturePhoto = () => {
+    if (videoRef.current && canvasRef.current) {
+      const context = canvasRef.current.getContext('2d');
+      if (context) {
+        canvasRef.current.width = videoRef.current.videoWidth;
+        canvasRef.current.height = videoRef.current.videoHeight;
+        context.drawImage(videoRef.current, 0, 0);
+        const dataUri = canvasRef.current.toDataURL('image/jpeg');
+        setPreviewUrl(dataUri);
+        setMode('preview');
+        stopWebcam();
+      }
+    }
+  };
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const dataUri = reader.result as string;
+        setPreviewUrl(dataUri);
+        setMode('preview');
+      };
+      reader.readAsDataURL(file);
+    }
+  };
+
+  const reset = () => {
+    stopWebcam();
+    setPreviewUrl(null);
+    setMode('idle');
+  };
+
+  const confirm = () => {
+    if (previewUrl) {
+      onImageSelected(previewUrl);
+    }
+  };
+
+  return (
+    <Card className="glass-dark p-6 w-full max-w-2xl mx-auto overflow-hidden">
+      <div className="relative aspect-video bg-black/40 rounded-xl overflow-hidden flex items-center justify-center border border-white/5 mb-6">
+        {mode === 'idle' && (
+          <div className="text-center p-8 space-y-4">
+            <div className="w-16 h-16 bg-primary/20 rounded-full flex items-center justify-center mx-auto text-primary">
+              <Leaf className="w-8 h-8" />
+            </div>
+            <h3 className="text-xl font-semibold">Identify a Plant</h3>
+            <p className="text-muted-foreground text-sm max-w-xs">Capture a clear photo of leaves, flowers, or the whole plant for best results.</p>
+          </div>
+        )}
+
+        {mode === 'webcam' && (
+          <video 
+            ref={videoRef} 
+            autoPlay 
+            playsInline 
+            className="w-full h-full object-cover"
+          />
+        )}
+
+        {mode === 'preview' && previewUrl && (
+          <img 
+            src={previewUrl} 
+            alt="Preview" 
+            className="w-full h-full object-contain"
+          />
+        )}
+
+        <canvas ref={canvasRef} className="hidden" />
+      </div>
+
+      <div className="flex flex-wrap gap-4 justify-center">
+        {mode === 'idle' && (
+          <>
+            <Button 
+              onClick={startWebcam} 
+              className="bg-primary hover:bg-primary/80 text-white rounded-full px-6"
+            >
+              <Camera className="w-4 h-4 mr-2" />
+              Use Camera
+            </Button>
+            <Button 
+              variant="outline" 
+              onClick={() => fileInputRef.current?.click()}
+              className="border-primary/50 text-primary hover:bg-primary/10 rounded-full px-6"
+            >
+              <Upload className="w-4 h-4 mr-2" />
+              Upload Photo
+            </Button>
+            <input 
+              type="file" 
+              ref={fileInputRef} 
+              className="hidden" 
+              accept="image/*" 
+              onChange={handleFileUpload} 
+            />
+          </>
+        )}
+
+        {mode === 'webcam' && (
+          <>
+            <Button 
+              onClick={capturePhoto} 
+              className="bg-accent text-accent-foreground hover:bg-accent/80 rounded-full px-8"
+            >
+              Capture
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={reset}
+              className="text-white/60 hover:text-white"
+            >
+              Cancel
+            </Button>
+          </>
+        )}
+
+        {mode === 'preview' && (
+          <>
+            <Button 
+              onClick={confirm} 
+              disabled={isProcessing}
+              className="bg-accent text-accent-foreground hover:bg-accent/80 rounded-full px-8 min-w-[140px]"
+            >
+              {isProcessing ? (
+                <>
+                  <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
+                  Analyzing...
+                </>
+              ) : (
+                'Identify Plant'
+              )}
+            </Button>
+            <Button 
+              variant="ghost" 
+              onClick={reset}
+              disabled={isProcessing}
+              className="text-white/60 hover:text-white"
+            >
+              Retake
+            </Button>
+          </>
+        )}
+      </div>
+    </Card>
+  );
+};

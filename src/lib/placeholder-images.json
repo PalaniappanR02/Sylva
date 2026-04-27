@@ -1,3 +1,22 @@
 {
-  "placeholderImages": []
+  "placeholderImages": [
+    {
+      "id": "1",
+      "description": "Fiddle Leaf Fig",
+      "imageUrl": "https://picsum.photos/seed/fiddle/600/800",
+      "imageHint": "fiddle fig"
+    },
+    {
+      "id": "2",
+      "description": "Monstera Deliciosa",
+      "imageUrl": "https://picsum.photos/seed/monstera/600/800",
+      "imageHint": "monstera plant"
+    },
+    {
+      "id": "3",
+      "description": "Snake Plant",
+      "imageUrl": "https://picsum.photos/seed/snake/600/800",
+      "imageHint": "snake plant"
+    }
+  ]
 }

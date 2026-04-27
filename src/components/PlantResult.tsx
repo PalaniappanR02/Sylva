@@ -1,0 +1,71 @@
+
+'use client';
+
+import React from 'react';
+import { TreeDeciduous, Info, Globe, ShieldCheck } from 'lucide-react';
+import { Card, CardContent } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+
+interface PlantResultProps {
+  result: {
+    commonName: string;
+    scientificName: string;
+    conservationStatus: string;
+    photoUrl: string;
+  };
+}
+
+export const PlantResult: React.FC<PlantResultProps> = ({ result }) => {
+  return (
+    <Card className="glass-accent border-accent/20 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-700">
+      <div className="grid md:grid-cols-2 gap-0">
+        <div className="relative aspect-square md:aspect-auto h-full min-h-[300px]">
+          <img 
+            src={result.photoUrl} 
+            alt={result.commonName} 
+            className="absolute inset-0 w-full h-full object-cover"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
+          <div className="absolute bottom-4 left-4">
+            <Badge className="bg-accent/90 text-accent-foreground font-bold px-3 py-1">
+              NEW DISCOVERY
+            </Badge>
+          </div>
+        </div>
+        
+        <CardContent className="p-8 flex flex-col justify-center space-y-6">
+          <div className="space-y-2">
+            <div className="flex items-center text-accent mb-1">
+              <TreeDeciduous className="w-5 h-5 mr-2" />
+              <span className="text-xs font-bold uppercase tracking-wider">Species Identification</span>
+            </div>
+            <h2 className="text-4xl font-bold tracking-tight text-white">{result.commonName}</h2>
+            <p className="text-xl italic text-white/70 font-light">{result.scientificName}</p>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4">
+            <div className="glass-dark p-4 rounded-xl border-white/5 flex items-start space-x-4">
+              <div className="bg-primary/20 p-2 rounded-lg text-primary shrink-0">
+                <ShieldCheck className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-white/40 uppercase mb-1">Conservation Status (SDG 15)</p>
+                <p className="text-sm text-white/90 leading-relaxed">{result.conservationStatus}</p>
+              </div>
+            </div>
+
+            <div className="glass-dark p-4 rounded-xl border-white/5 flex items-start space-x-4">
+              <div className="bg-accent/20 p-2 rounded-lg text-accent shrink-0">
+                <Globe className="w-5 h-5" />
+              </div>
+              <div>
+                <p className="text-xs font-semibold text-white/40 uppercase mb-1">Life on Land Impact</p>
+                <p className="text-sm text-white/80">Every identification contributes to our digital herbarium, supporting biodiversity awareness.</p>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </div>
+    </Card>
+  );
+};
