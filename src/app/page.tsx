@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -7,46 +6,46 @@ import { ImageInput } from '@/components/ImageInput';
 import { PlantResult } from '@/components/PlantResult';
 import { RecentScans } from '@/components/RecentScans';
 import { identifyPlantFromImage } from '@/ai/flows/identify-plant-from-image';
-import { saveScan, getRecentScans, type PlantScan } from '@/app/actions/scans';
 import { useToast } from '@/hooks/use-toast';
-import { useAuth, useUser } from '@/firebase';
+import { useAuth, useUser, useFirestore, useCollection, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
 import { signInAnonymously } from 'firebase/auth';
+import { collection, query, orderBy, limit, serverTimestamp } from 'firebase/firestore';
 
 export default function Home() {
   const [isProcessing, setIsProcessing] = useState(false);
-  const [currentResult, setCurrentResult] = useState<PlantScan | null>(null);
-  const [history, setHistory] = useState<PlantScan[]>([]);
+  const [currentResult, setCurrentResult] = useState<any | null>(null);
   const { toast } = useToast();
   const auth = useAuth();
+  const db = useFirestore();
   const { user, isUserLoading } = useUser();
 
   // Handle anonymous sign-in on mount if not already signed in
   useEffect(() => {
     if (!isUserLoading && !user && auth) {
       signInAnonymously(auth).catch(err => {
-        console.error("Auth error:", err);
+        // Error handled by global listener
       });
     }
   }, [user, isUserLoading, auth]);
 
-  // Load history when user is available
-  useEffect(() => {
-    if (user) {
-      loadHistory(user.uid);
-    }
-  }, [user]);
+  // Stable query for real-time history
+  const scansQuery = useMemoFirebase(() => {
+    if (!db || !user) return null;
+    return query(
+      collection(db, 'users', user.uid, 'plantScans'),
+      orderBy('timestamp', 'desc'),
+      limit(12)
+    );
+  }, [db, user?.uid]);
 
-  const loadHistory = async (uid: string) => {
-    const scans = await getRecentScans(uid);
-    setHistory(scans);
-  };
+  const { data: history, isLoading: isHistoryLoading } = useCollection(scansQuery);
 
   const handleIdentification = async (dataUri: string) => {
-    if (!user) {
+    if (!user || !db) {
       toast({
         variant: "destructive",
-        title: "Authentication Required",
-        description: "Please wait while we set up your session.",
+        title: "Session Initializing",
+        description: "Please wait a moment while we set up your secure session.",
       });
       return;
     }
@@ -56,30 +55,28 @@ export default function Home() {
       const result = await identifyPlantFromImage({ photoDataUri: dataUri });
       
       const scanData = {
+        userId: user.uid,
         imageUrl: dataUri,
         commonName: result.commonName,
         scientificName: result.scientificName,
         conservationStatus: result.conservationStatus,
+        timestamp: serverTimestamp(),
       };
 
-      const saveResponse = await saveScan(user.uid, scanData);
+      // Non-blocking write to Firestore
+      const userScansRef = collection(db, "users", user.uid, "plantScans");
+      addDocumentNonBlocking(userScansRef, scanData);
       
-      const newScan: PlantScan = {
+      setCurrentResult({
         ...scanData,
-        userId: user.uid,
-        id: saveResponse.id,
-        timestamp: Date.now(),
-      };
-
-      setCurrentResult(newScan);
-      setHistory(prev => [newScan, ...prev]);
+        photoUrl: dataUri
+      });
       
       toast({
         title: "Plant Identified!",
         description: `Successfully cataloged ${result.commonName}.`,
       });
     } catch (error) {
-      console.error("Identification failed:", error);
       toast({
         variant: "destructive",
         title: "Identification Failed",
@@ -120,10 +117,7 @@ export default function Home() {
         
         {currentResult && (
           <div className="w-full max-w-4xl pt-8">
-            <PlantResult result={{
-              ...currentResult,
-              photoUrl: currentResult.imageUrl
-            }} />
+            <PlantResult result={currentResult} />
           </div>
         )}
       </section>
@@ -145,7 +139,11 @@ export default function Home() {
       )}
 
       <footer className="mt-auto pt-16">
-        <RecentScans scans={history.map(s => ({ ...s, photoUrl: s.imageUrl }))} />
+        <RecentScans scans={(history || []).map(s => ({ 
+          ...s, 
+          photoUrl: s.imageUrl,
+          timestamp: s.timestamp?.toMillis?.() || Date.now()
+        }))} />
       </footer>
     </main>
   );

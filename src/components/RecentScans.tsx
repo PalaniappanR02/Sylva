@@ -1,15 +1,13 @@
-
 'use client';
 
 import React from 'react';
 import { History, Calendar } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { ScrollArea, ScrollBar } from '@/components/ui/scroll-area';
-import { type PlantScan } from '@/app/actions/scans';
 import { format } from 'date-fns';
 
 interface RecentScansProps {
-  scans: PlantScan[];
+  scans: any[];
 }
 
 export const RecentScans: React.FC<RecentScansProps> = ({ scans }) => {
@@ -28,7 +26,7 @@ export const RecentScans: React.FC<RecentScansProps> = ({ scans }) => {
       <ScrollArea className="w-full whitespace-nowrap pb-4">
         <div className="flex w-max space-x-4 px-2">
           {scans.map((scan) => (
-            <Card key={scan.id} className="glass-dark w-[240px] border-white/5 overflow-hidden group cursor-pointer hover:border-accent/30 transition-all duration-300">
+            <Card key={scan.id || Math.random()} className="glass-dark w-[240px] border-white/5 overflow-hidden group cursor-pointer hover:border-accent/30 transition-all duration-300">
               <div className="relative aspect-[3/4] overflow-hidden">
                 <img 
                   src={scan.photoUrl} 
@@ -40,7 +38,7 @@ export const RecentScans: React.FC<RecentScansProps> = ({ scans }) => {
                   <h3 className="font-bold text-lg leading-tight truncate">{scan.commonName}</h3>
                   <div className="flex items-center text-[10px] text-white/60 mt-1">
                     <Calendar className="w-3 h-3 mr-1" />
-                    {format(scan.timestamp, 'MMM d, yyyy')}
+                    {scan.timestamp ? format(new Date(scan.timestamp), 'MMM d, yyyy') : 'Recently'}
                   </div>
                 </div>
               </div>
