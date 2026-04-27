@@ -1,2 +1,3 @@
-
-// This file has been deprecated in favor of client-side Firestore hooks.
+/**
+ * Deprecated. Scanning is now handled via client-side Genkit flows and Firestore hooks.
+ */

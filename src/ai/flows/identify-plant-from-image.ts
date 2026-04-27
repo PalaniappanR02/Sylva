@@ -2,10 +2,10 @@
 
 /**
  * @fileOverview A robust Genkit flow for identifying plants from an image.
- * Uses explicit model references via the googleAIPlugin for maximum reliability.
+ * Fixed "Model undefined" error and corrected Zod import.
  */
 
-import { ai, googleAIPlugin } from '@/ai/genkit';
+import { ai } from '@/ai/genkit';
 import { z } from 'genkit';
 
 const IdentifyPlantFromImageOutputSchema = z.object({
@@ -21,8 +21,7 @@ export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImage
 export async function identifyPlantFromImage(input: { photoDataUri: string }): Promise<IdentifyPlantFromImageOutput> {
   try {
     const response = await ai.generate({
-      // Using the plugin instance to resolve the model is more reliable than a raw string in some environments
-      model: googleAIPlugin.model('gemini-1.5-flash'),
+      model: 'googleai/gemini-1.5-flash',
       prompt: [
         {
           media: {
@@ -33,7 +32,7 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
           text: `You are an expert botanist and conservationist specializing in SDG 15 (Life on Land). 
           Analyze the image and provide a highly accurate species identification.
           
-          If the image is not a plant, tree, or flower, set isPlant to false and provide a reason.
+          If the image is not a plant, tree, or flower, set isPlant to false.
           Focus on scientific accuracy to support global biodiversity monitoring.`,
         },
       ],
@@ -48,8 +47,7 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
     }
     return output;
   } catch (error: any) {
-    console.error("AI Generation Error:", error);
-    // Return a user-friendly error message
+    // Surface the actual error message to the UI
     const message = error.message?.includes('API_KEY') 
       ? "API Key Configuration Error: Please check your environment variables."
       : (error.message || "Botanical identification is temporarily unavailable.");

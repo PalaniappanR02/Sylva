@@ -67,7 +67,7 @@ export default function Home() {
       let longitude: number | undefined;
       let locationName: string | undefined;
 
-      // Geolocation step
+      // Section 2: Geolocation
       try {
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000, enableHighAccuracy: true });
@@ -77,8 +77,8 @@ export default function Home() {
 
         const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`);
         if (geoRes.ok) {
-          const geoData = await geoRes.json();
-          locationName = geoData.display_name || "Local Habitat";
+          const geoData = await geoRes.ok ? await geoRes.json() : null;
+          locationName = geoData?.display_name || "Local Habitat";
         }
       } catch (err) {
         toast({
@@ -100,7 +100,7 @@ export default function Home() {
         return;
       }
 
-      // Step 2: Image Upload to Firebase Storage
+      // Step 2: Image Upload to Firebase Storage (Section 4)
       const storageRef = ref(storage, `users/${user.uid}/scans/${Date.now()}.jpg`);
       await uploadString(storageRef, dataUri, 'data_url');
       const imageUrl = await getDownloadURL(storageRef);
@@ -132,7 +132,6 @@ export default function Home() {
         description: `${result.commonName} added to your forest discoveries.`,
       });
     } catch (error: any) {
-      console.error("Identification Error:", error);
       toast({
         variant: "destructive",
         title: "Identification Failed",
