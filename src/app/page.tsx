@@ -56,7 +56,7 @@ export default function Home() {
         toast({
           variant: "destructive",
           title: "Identification Failed",
-          description: result.description || "No plant detected. Try a clearer photo of leaves or flowers.",
+          description: result.description || "The photo doesn't appear to contain a plant. Please try a clearer angle.",
         });
         setIsProcessing(false);
         return;
@@ -88,8 +88,8 @@ export default function Home() {
       console.error("Handle Identification Error:", error);
       toast({
         variant: "destructive",
-        title: "Identification Error",
-        description: "Something went wrong while identifying the plant. Please try again with a clearer photo.",
+        title: "Service Unavailable",
+        description: "The AI service is currently busy or unreachable. Please try again in a moment.",
       });
     } finally {
       setIsProcessing(false);
