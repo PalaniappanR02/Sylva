@@ -25,6 +25,7 @@ export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImage
  * Standardized for Genkit 1.x using the most robust model reference.
  */
 export async function identifyPlantFromImage(input: { photoDataUri: string }): Promise<IdentifyPlantFromImageOutput> {
+  // Use ai.generate directly for maximum reliability in Server Actions
   const response = await ai.generate({
     model: 'googleai/gemini-1.5-flash',
     prompt: [
