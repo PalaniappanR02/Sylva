@@ -1,3 +1,4 @@
+
 'use client';
 
 import React, { useRef, useState, useEffect } from 'react';
@@ -27,11 +28,11 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
+    // Use 1024 as max dimension for optimal AI resolution vs payload size
     const MAX_DIM = 1024;
     let width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
     let height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
 
-    // Safety check for zero dimensions
     if (width === 0 || height === 0) return null;
 
     if (width > height) {
@@ -50,12 +51,17 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     canvas.height = height;
     ctx.drawImage(source, 0, 0, width, height);
     
+    // Quality 0.6 keeps the file size well under 1MB even at 1024px
     return canvas.toDataURL('image/jpeg', 0.6);
   };
 
   const startWebcam = async () => {
     setMode('webcam');
     try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Camera API not supported in this browser environment.");
+      }
+      
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } 
       });
@@ -63,14 +69,14 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error("Error accessing webcam:", err);
       setHasCameraPermission(false);
       setMode('idle');
       toast({
         variant: 'destructive',
-        title: 'Camera Access Denied',
-        description: 'Please enable camera permissions in your browser settings to use this feature.',
+        title: 'Camera Access Error',
+        description: err.message || 'Please enable camera permissions in your browser settings.',
       });
     }
   };
@@ -125,7 +131,6 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     }
   };
 
-  // Cleanup effect
   useEffect(() => {
     return () => stopWebcam();
   }, []);

@@ -1,3 +1,4 @@
+
 'use server';
 /**
  * @fileOverview A Genkit flow for identifying plants from an image.
@@ -7,7 +8,7 @@
  * - IdentifyPlantFromImageOutput - Output schema for the identification.
  */
 
-import { ai } from '@/ai/genkit';
+import { ai, googleAIPlugin } from '@/ai/genkit';
 import { z } from 'genkit';
 
 const IdentifyPlantFromImageInputSchema = z.object({
@@ -74,9 +75,9 @@ const identifyPlantFlow = ai.defineFlow(
     outputSchema: IdentifyPlantFromImageOutputSchema,
   },
   async (input) => {
-    // Explicitly using the model ID that is most reliable in Genkit 1.x
+    // Using the explicit plugin model getter to ensure correct API resolution
     const { output } = await identifyPlantPrompt(input, {
-      model: 'googleai/gemini-1.5-flash',
+      model: googleAIPlugin.model('gemini-1.5-flash'),
     });
 
     if (!output) {
@@ -93,5 +94,11 @@ const identifyPlantFlow = ai.defineFlow(
 export async function identifyPlantFromImage(
   input: IdentifyPlantFromImageInput
 ): Promise<IdentifyPlantFromImageOutput> {
-  return identifyPlantFlow(input);
+  try {
+    return await identifyPlantFlow(input);
+  } catch (error: any) {
+    console.error("AI Identification Flow Error:", error);
+    // Re-throw a clean error message for the Next.js Server Action boundary
+    throw new Error(error.message || "Failed to analyze plant image. Please try a clearer photo.");
+  }
 }
