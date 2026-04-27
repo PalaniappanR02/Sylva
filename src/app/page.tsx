@@ -80,28 +80,28 @@ export default function Home() {
           locationName = geoData.address.city || geoData.address.town || geoData.address.suburb || geoData.address.village || "Local Habitat";
         }
       } catch (err) {
-        toast({
-          title: "Location unavailable",
-          description: "Scan saved without coordinates.",
-        });
+        // Location is non-critical, we continue
       }
 
+      // Step 1: AI Identification
       const result = await identifyPlantFromImage({ photoDataUri: dataUri });
       
       if (!result.isPlant) {
         toast({
           variant: "destructive",
-          title: "Identification Failed",
-          description: result.description || "No plant detected.",
+          title: "Not a Plant",
+          description: result.description || "The AI couldn't find a plant in this photo.",
         });
         setIsProcessing(false);
         return;
       }
 
+      // Step 2: Image Upload
       const storageRef = ref(storage, `users/${user.uid}/scans/${Date.now()}.jpg`);
       await uploadString(storageRef, dataUri, 'data_url');
       const imageUrl = await getDownloadURL(storageRef);
 
+      // Step 3: Record Creation
       const scanData: PlantScan = {
         ...result,
         userId: user.uid,
@@ -125,14 +125,14 @@ export default function Home() {
       
       toast({
         title: "Success!",
-        description: `${result.commonName} added to your forest.`,
+        description: `${result.commonName} added to your discoveries.`,
       });
-    } catch (error) {
-      console.error(error);
+    } catch (error: any) {
+      console.error("Identification Error:", error);
       toast({
         variant: "destructive",
-        title: "Service Error",
-        description: "Something went wrong. Please try again.",
+        title: "Identification Failed",
+        description: error.message || "An unexpected error occurred. Please try again with a clearer photo.",
       });
     } finally {
       setIsProcessing(false);
@@ -141,8 +141,11 @@ export default function Home() {
 
   if (isUserLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="flex flex-col items-center space-y-4">
+          <Loader2 className="w-10 h-10 animate-spin text-primary" />
+          <p className="text-muted-foreground animate-pulse">Initializing Sylva...</p>
+        </div>
       </div>
     );
   }
