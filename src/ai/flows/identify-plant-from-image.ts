@@ -1,8 +1,9 @@
+
 'use server';
 
 /**
  * @fileOverview A robust Genkit flow for identifying plants from an image.
- * Fixed "Model undefined" error and corrected Zod import.
+ * Uses Gemini 1.5 Flash for professional botanical identification.
  */
 
 import { ai } from '@/ai/genkit';
@@ -21,6 +22,7 @@ export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImage
 export async function identifyPlantFromImage(input: { photoDataUri: string }): Promise<IdentifyPlantFromImageOutput> {
   try {
     const response = await ai.generate({
+      // Standardizing to 'gemini-1.5-flash' which is the most stable identifier in this environment
       model: 'googleai/gemini-1.5-flash',
       prompt: [
         {
@@ -47,10 +49,7 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
     }
     return output;
   } catch (error: any) {
-    // Surface the actual error message to the UI
-    const message = error.message?.includes('API_KEY') 
-      ? "API Key Configuration Error: Please check your environment variables."
-      : (error.message || "Botanical identification is temporarily unavailable.");
-    throw new Error(message);
+    console.error("AI Generation Error:", error);
+    throw new Error(error.message || "Botanical identification is temporarily unavailable.");
   }
 }

@@ -1,0 +1,38 @@
+
+{
+  "entities": {
+    "PlantScan": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PlantScan",
+      "type": "object",
+      "description": "Represents a botanical discovery with spatial context.",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "imageUrl": { "type": "string", "format": "uri" },
+        "commonName": { "type": "string" },
+        "scientificName": { "type": "string" },
+        "conservationStatus": { "type": "string" },
+        "description": { "type": "string" },
+        "latitude": { "type": "number" },
+        "longitude": { "type": "number" },
+        "locationName": { "type": "string" }
+      },
+      "required": ["userId", "timestamp", "imageUrl", "commonName"]
+    }
+  },
+  "auth": {
+    "providers": ["anonymous"]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}/plantScans/{plantScanId}",
+        "definition": {
+          "entityName": "PlantScan"
+        }
+      }
+    ]
+  }
+}

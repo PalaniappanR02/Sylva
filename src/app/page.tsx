@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -67,7 +68,7 @@ export default function Home() {
       let longitude: number | undefined;
       let locationName: string | undefined;
 
-      // Section 2: Geolocation
+      // Geolocation
       try {
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
           navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000, enableHighAccuracy: true });
@@ -75,19 +76,22 @@ export default function Home() {
         latitude = pos.coords.latitude;
         longitude = pos.coords.longitude;
 
-        const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`);
+        const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`, {
+          headers: { 'User-Agent': 'Sylva-Biodiversity-App' }
+        });
         if (geoRes.ok) {
-          const geoData = await geoRes.ok ? await geoRes.json() : null;
-          locationName = geoData?.display_name || "Local Habitat";
+          const geoData = await geoRes.json();
+          locationName = geoData?.address?.suburb || geoData?.address?.city || geoData?.address?.town || "Local Habitat";
         }
       } catch (err) {
+        console.warn("Location error:", err);
         toast({
           title: "Location unavailable",
           description: "Scan saved without precise coordinates.",
         });
       }
 
-      // Step 1: AI Identification
+      // AI Identification
       const result = await identifyPlantFromImage({ photoDataUri: dataUri });
       
       if (!result.isPlant) {
@@ -100,12 +104,13 @@ export default function Home() {
         return;
       }
 
-      // Step 2: Image Upload to Firebase Storage (Section 4)
-      const storageRef = ref(storage, `users/${user.uid}/scans/${Date.now()}.jpg`);
+      // Storage Upload
+      const storagePath = `users/${user.uid}/scans/${Date.now()}.jpg`;
+      const storageRef = ref(storage, storagePath);
       await uploadString(storageRef, dataUri, 'data_url');
       const imageUrl = await getDownloadURL(storageRef);
 
-      // Step 3: Record Creation in Firestore
+      // Firestore Record
       const scanData: PlantScan = {
         ...result,
         userId: user.uid,
@@ -129,13 +134,14 @@ export default function Home() {
       
       toast({
         title: "Success!",
-        description: `${result.commonName} added to your forest discoveries.`,
+        description: `${result.commonName} added to your discoveries.`,
       });
     } catch (error: any) {
+      console.error("Discovery Error:", error);
       toast({
         variant: "destructive",
         title: "Identification Failed",
-        description: error.message || "An unexpected error occurred. Please try again.",
+        description: error.message || "An unexpected error occurred.",
       });
     } finally {
       setIsProcessing(false);
@@ -163,7 +169,7 @@ export default function Home() {
           <h1 className="text-5xl font-extrabold tracking-tighter text-white">Sylva</h1>
         </div>
         <p className="text-muted-foreground text-lg max-w-xl">
-          Track botanical discoveries and map biodiversity in real-time.
+          Track botanical discoveries and map biodiversity for SDG 15.
         </p>
       </header>
 
@@ -219,9 +225,9 @@ export default function Home() {
       {!currentResult && !isProcessing && viewMode === 'gallery' && (
         <section className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-12">
           {[
-            { icon: Sprout, label: "AI Analysis", desc: "Instantly identify plant species with Gemini Vision." },
-            { icon: ShieldCheck, label: "SDG 15", desc: "Monitor conservation status and habitat health." },
-            { icon: MapIcon, label: "Geo-Mapping", desc: "Map your journey through local biodiversity hotspots." }
+            { icon: Sprout, label: "AI Analysis", desc: "Professional botanical identification using Gemini Flash." },
+            { icon: ShieldCheck, label: "Conservation", desc: "Monitoring species status to protect Life on Land." },
+            { icon: MapIcon, label: "Geo-Mapping", desc: "Visualize biodiversity hotspots in your local environment." }
           ].map((feature, i) => (
             <div key={i} className="glass-dark p-6 rounded-2xl border-white/5 space-y-3">
               <feature.icon className="w-8 h-8 text-accent" />
