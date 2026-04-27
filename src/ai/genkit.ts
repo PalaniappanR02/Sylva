@@ -2,12 +2,10 @@ import { genkit } from 'genkit';
 import { googleAI } from '@genkit-ai/google-genai';
 
 /**
- * Export the plugin instance so it can be used for type-safe model references.
+ * Standard Genkit 1.x initialization for Google AI.
  */
-export const googleAIPlugin = googleAI();
-
 export const ai = genkit({
   plugins: [
-    googleAIPlugin
+    googleAI()
   ],
 });
