@@ -1,11 +1,10 @@
 
 'use client';
 
-import React, { useRef, useState, useCallback } from 'react';
-import { Camera, Upload, X, RefreshCw, Leaf } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Camera, Upload, RefreshCw, Leaf } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
 
 interface ImageInputProps {
   onImageSelected: (dataUri: string) => void;
@@ -19,10 +18,42 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const resizeAndCompress = (source: HTMLVideoElement | HTMLImageElement): string | null => {
+    if (!canvasRef.current) return null;
+    const canvas = canvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    const MAX_DIM = 1024;
+    let width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
+    let height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+
+    if (width > height) {
+      if (width > MAX_DIM) {
+        height *= MAX_DIM / width;
+        width = MAX_DIM;
+      }
+    } else {
+      if (height > MAX_DIM) {
+        width *= MAX_DIM / height;
+        height = MAX_DIM;
+      }
+    }
+
+    canvas.width = width;
+    canvas.height = height;
+    ctx.drawImage(source, 0, 0, width, height);
+    
+    // Quality 0.6 provides a great balance of clarity and small file size for Gemini
+    return canvas.toDataURL('image/jpeg', 0.6);
+  };
+
   const startWebcam = async () => {
     setMode('webcam');
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } 
+      });
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
@@ -40,13 +71,9 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
   };
 
   const capturePhoto = () => {
-    if (videoRef.current && canvasRef.current) {
-      const context = canvasRef.current.getContext('2d');
-      if (context) {
-        canvasRef.current.width = videoRef.current.videoWidth;
-        canvasRef.current.height = videoRef.current.videoHeight;
-        context.drawImage(videoRef.current, 0, 0);
-        const dataUri = canvasRef.current.toDataURL('image/jpeg');
+    if (videoRef.current) {
+      const dataUri = resizeAndCompress(videoRef.current);
+      if (dataUri) {
         setPreviewUrl(dataUri);
         setMode('preview');
         stopWebcam();
@@ -58,10 +85,16 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     const file = e.target.files?.[0];
     if (file) {
       const reader = new FileReader();
-      reader.onloadend = () => {
-        const dataUri = reader.result as string;
-        setPreviewUrl(dataUri);
-        setMode('preview');
+      reader.onload = (event) => {
+        const img = new Image();
+        img.onload = () => {
+          const dataUri = resizeAndCompress(img);
+          if (dataUri) {
+            setPreviewUrl(dataUri);
+            setMode('preview');
+          }
+        };
+        img.src = event.target?.result as string;
       };
       reader.readAsDataURL(file);
     }
@@ -88,7 +121,7 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
               <Leaf className="w-8 h-8" />
             </div>
             <h3 className="text-xl font-semibold">Identify a Plant</h3>
-            <p className="text-muted-foreground text-sm max-w-xs">Capture a clear photo of leaves, flowers, or the whole plant for best results.</p>
+            <p className="text-muted-foreground text-sm max-w-xs">Take a photo of leaves or flowers for the best results.</p>
           </div>
         )}
 

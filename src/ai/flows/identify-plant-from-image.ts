@@ -32,9 +32,10 @@ export async function identifyPlantFromImage(
 ): Promise<IdentifyPlantFromImageOutput> {
   try {
     return await identifyPlantFromImageFlow(input);
-  } catch (error) {
-    console.error("Genkit Flow Error:", error);
-    throw new Error("Failed to identify plant. The image might be too large or the AI service is unavailable.");
+  } catch (error: any) {
+    console.error("Genkit Flow Error Details:", error);
+    // Provide a more descriptive error back to the UI
+    throw new Error(error.message || "Failed to identify plant. The image might be too large or the AI service is busy.");
   }
 }
 
@@ -42,18 +43,18 @@ const identifyPlantFromImagePrompt = ai.definePrompt({
   name: 'identifyPlantFromImagePrompt',
   input: {schema: IdentifyPlantFromImageInputSchema},
   output: {schema: IdentifyPlantFromImageOutputSchema},
-  prompt: `You are an expert botanist and environmental conservationist. Your task is to identify plants from images and provide their common name, scientific name, and conservation status.
-
-Use the provided image to accurately identify the plant. Based on your knowledge, determine its common name, scientific name, and its conservation status, specifically linking it to SDG 15 (Life on Land) if relevant.
-
-Photo: {{media url=photoDataUri}}
-
-Provide the output as a JSON object with the following structure:
-{
-  "commonName": "string",
-  "scientificName": "string",
-  "conservationStatus": "string"
-}`,
+  config: {
+    safetySettings: [
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
+    ],
+  },
+  prompt: `You are an expert botanist. Identify the plant in this image. 
+  Provide its common name, scientific name, and its conservation status relative to biodiversity conservation (SDG 15).
+  
+  Photo: {{media url=photoDataUri}}`,
 });
 
 const identifyPlantFromImageFlow = ai.defineFlow(
@@ -65,7 +66,7 @@ const identifyPlantFromImageFlow = ai.defineFlow(
   async input => {
     const {output} = await identifyPlantFromImagePrompt(input);
     if (!output) {
-      throw new Error("The AI was unable to generate a valid identification for this image.");
+      throw new Error("The AI was unable to generate a identification result for this image.");
     }
     return output;
   }
