@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -90,7 +89,7 @@ export default function Home() {
       toast({
         variant: "destructive",
         title: "Identification Error",
-        description: error.message || "Something went wrong while identifying the plant. Please try again.",
+        description: "Something went wrong while identifying the plant. Please try again with a clearer photo.",
       });
     } finally {
       setIsProcessing(false);
