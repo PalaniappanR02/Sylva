@@ -1,3 +1,4 @@
+@import url('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
 
 @tailwind base;
 @tailwind components;
@@ -66,6 +67,3 @@
 .leaflet-popup-tip {
   @apply bg-black/50;
 }
-
-/* Import Leaflet CSS */
-@import url('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');

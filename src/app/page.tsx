@@ -3,7 +3,7 @@
 
 import { useState, useEffect } from 'react';
 import dynamic from 'next/dynamic';
-import { Leaf, Sprout, ShieldCheck, TreeDeciduous, Loader2, Map as MapIcon, Grid } from 'lucide-react';
+import { TreeDeciduous, Loader2, Map as MapIcon, Grid, Sprout, ShieldCheck } from 'lucide-react';
 import { ImageInput } from '@/components/ImageInput';
 import { PlantResult } from '@/components/PlantResult';
 import { RecentScans } from '@/components/RecentScans';
@@ -20,14 +20,10 @@ const BioMap = dynamic(() => import('@/components/BioMap'), {
   loading: () => <div className="h-[400px] w-full glass-dark flex items-center justify-center rounded-2xl"><Loader2 className="animate-spin text-primary" /></div>
 });
 
-export interface PlantScan {
+export interface PlantScan extends IdentifyPlantFromImageOutput {
   id?: string;
   userId: string;
   imageUrl: string;
-  commonName: string;
-  scientificName: string;
-  conservationStatus: string;
-  description: string;
   timestamp: FieldValue;
   latitude?: number;
   longitude?: number;
@@ -75,15 +71,16 @@ export default function Home() {
 
       try {
         const pos = await new Promise<GeolocationPosition>((resolve, reject) => {
-          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 });
+          navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 8000, enableHighAccuracy: true });
         });
         latitude = pos.coords.latitude;
         longitude = pos.coords.longitude;
 
-        // Reverse Geocode
         const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json`);
-        const geoData = await geoRes.json();
-        locationName = geoData.address.city || geoData.address.town || geoData.address.suburb || "Local Habitat";
+        if (geoRes.ok) {
+          const geoData = await geoRes.json();
+          locationName = geoData.address.city || geoData.address.town || geoData.address.suburb || geoData.address.village || "Local Habitat";
+        }
       } catch (err) {
         toast({
           title: "Location unavailable",
@@ -111,12 +108,9 @@ export default function Home() {
 
       // 4. Save to Firestore
       const scanData: PlantScan = {
+        ...result,
         userId: user.uid,
         imageUrl,
-        commonName: result.commonName,
-        scientificName: result.scientificName,
-        conservationStatus: result.conservationStatus,
-        description: result.description,
         timestamp: serverTimestamp(),
         latitude,
         longitude,
@@ -214,7 +208,7 @@ export default function Home() {
         </footer>
       ) : (
         <section className="h-[500px] w-full animate-in fade-in duration-700">
-          <BioMap scans={(history || []).filter(s => s.latitude && s.longitude)} />
+          <BioMap scans={(history || []).filter(s => !!s.latitude && !!s.longitude)} />
         </section>
       )}
 

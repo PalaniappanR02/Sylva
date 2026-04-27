@@ -3,6 +3,7 @@
 
 /**
  * @fileOverview A robust Genkit flow for identifying plants from an image.
+ * This flow is optimized for SDG 15 (Life on Land) conservation efforts.
  */
 
 import { ai } from '@/ai/genkit';
@@ -29,11 +30,13 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
         },
       },
       {
-        text: `You are an expert botanist and conservationist. Analyze the provided image.
+        text: `You are an expert botanist and conservationist specializing in SDG 15 (Life on Land). Analyze the provided image.
         
         IDENTIFICATION RULES:
-        1. If it contains flora, identify common/scientific name, SDG 15 status, and set isPlant to true.
-        2. Otherwise, set isPlant to false and explain why.`,
+        1. Identify the species if it is a plant, tree, or flower.
+        2. Provide the common name, scientific name, and its conservation status (e.g., Least Concern, Vulnerable, Endangered).
+        3. If the image does not contain flora, set isPlant to false and explain why in the description.
+        4. Focus on professional, scientific accuracy to support biodiversity tracking.`,
       },
     ],
     output: {
@@ -42,6 +45,6 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
   });
 
   const output = response.output;
-  if (!output) throw new Error("AI returned empty response.");
+  if (!output) throw new Error("AI returned an empty response. Please ensure the image is clear.");
   return output;
 }
