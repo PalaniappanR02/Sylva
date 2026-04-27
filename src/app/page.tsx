@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -70,26 +71,15 @@ export default function Home() {
     setCurrentResult(null);
 
     try {
-      // 1. Parallelize Location, AI Analysis, and Storage Upload for maximum speed
+      // 1. Parallelize Tasks: Start everything at once
       
-      const locationPromise = new Promise<{lat?: number, lon?: number, name?: string}>(async (resolve) => {
+      // Fast Geolocation (doesn't block on reverse geocoding)
+      const locationPromise = new Promise<{lat?: number, lon?: number}>(async (resolve) => {
         try {
           const pos = await new Promise<GeolocationPosition>((res, rej) => {
-            navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000, enableHighAccuracy: true });
+            navigator.geolocation.getCurrentPosition(res, rej, { timeout: 2000, enableHighAccuracy: true });
           });
-          const lat = pos.coords.latitude;
-          const lon = pos.coords.longitude;
-          
-          const geoRes = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json`, {
-            headers: { 'User-Agent': 'Sylva-Biodiversity-App' }
-          });
-          if (geoRes.ok) {
-            const geoData = await geoRes.json();
-            const name = geoData?.address?.suburb || geoData?.address?.city || geoData?.address?.town || "Local Discovery";
-            resolve({ lat, lon, name });
-          } else {
-            resolve({ lat, lon });
-          }
+          resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude });
         } catch (err) {
           resolve({});
         }
@@ -99,10 +89,10 @@ export default function Home() {
       
       const storagePath = `users/${user.uid}/scans/${Date.now()}.jpg`;
       const storageRef = ref(storage, storagePath);
-      const uploadPromise = uploadString(storageRef, dataUri, 'data_url');
+      const uploadPromise = uploadString(storageRef, dataUri, 'data_url').then(snap => getDownloadURL(snap.ref));
 
-      // Await all parallel tasks
-      const [locResult, aiResult, uploadSnapshot] = await Promise.all([
+      // Await results
+      const [locResult, aiResult, imageUrl] = await Promise.all([
         locationPromise,
         aiPromise,
         uploadPromise
@@ -118,8 +108,18 @@ export default function Home() {
         return;
       }
 
-      // Get Final URL and Save to Firestore (Non-blocking)
-      const imageUrl = await getDownloadURL(uploadSnapshot.ref);
+      // 2. Fetch location name in parallel BUT don't block the UI result
+      let locationName = "Local Discovery";
+      if (locResult.lat && locResult.lon) {
+        fetch(`https://nominatim.openstreetmap.org/reverse?lat=${locResult.lat}&lon=${locResult.lon}&format=json`, {
+          headers: { 'User-Agent': 'Sylva-App' }
+        })
+        .then(res => res.json())
+        .then(data => {
+          locationName = data?.address?.suburb || data?.address?.city || data?.address?.town || "Local Discovery";
+        })
+        .catch(() => {});
+      }
       
       const scanData: PlantScan = {
         ...aiResult,
@@ -128,7 +128,7 @@ export default function Home() {
         timestamp: serverTimestamp(),
         latitude: locResult.lat,
         longitude: locResult.lon,
-        locationName: locResult.name,
+        locationName: locationName,
       };
 
       const userScansRef = collection(db, "users", user.uid, "plantScans");
@@ -139,7 +139,7 @@ export default function Home() {
         photoUrl: imageUrl,
         latitude: locResult.lat,
         longitude: locResult.lon,
-        locationName: locResult.name,
+        locationName: locationName,
       });
       
       toast({

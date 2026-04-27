@@ -28,8 +28,8 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    // Use 1024 as max dimension for optimal AI resolution vs payload size
-    const MAX_DIM = 1024;
+    // Use 800 as max dimension for significantly faster uploads (still plenty for Gemini Flash)
+    const MAX_DIM = 800;
     let width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
     let height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
 
@@ -51,8 +51,8 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     canvas.height = height;
     ctx.drawImage(source, 0, 0, width, height);
     
-    // Quality 0.6 keeps the file size well under 1MB even at 1024px
-    return canvas.toDataURL('image/jpeg', 0.6);
+    // Quality 0.5 further reduces payload size for faster processing
+    return canvas.toDataURL('image/jpeg', 0.5);
   };
 
   const startWebcam = async () => {
