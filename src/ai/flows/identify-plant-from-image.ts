@@ -1,6 +1,10 @@
 'use server';
 /**
  * @fileOverview A Genkit flow for identifying plants from an image.
+ * 
+ * - identifyPlantFromImage - A function that identifies a plant from a photo URI.
+ * - IdentifyPlantFromImageInput - Input schema for the identification.
+ * - IdentifyPlantFromImageOutput - Output schema for the identification.
  */
 
 import { ai } from '@/ai/genkit';
@@ -29,34 +33,50 @@ const IdentifyPlantFromImageOutputSchema = z.object({
 export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImageOutputSchema>;
 
 /**
- * Identifies a plant from an image using Gemini AI.
- * Uses ai.generate directly for maximum reliability and better error handling.
+ * Prompt definition for plant identification.
  */
-export async function identifyPlantFromImage(
-  input: IdentifyPlantFromImageInput
-): Promise<IdentifyPlantFromImageOutput> {
-  try {
-    const { output } = await ai.generate({
+const identifyPlantPrompt = ai.definePrompt({
+  name: 'identifyPlantPrompt',
+  input: { schema: IdentifyPlantFromImageInputSchema },
+  output: { schema: IdentifyPlantFromImageOutputSchema },
+  config: {
+    safetySettings: [
+      { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
+      { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
+    ],
+  },
+  prompt: `You are an expert botanist specializing in plant identification and biodiversity conservation (SDG 15).
+
+Analyze the provided image.
+
+1. If the image contains a plant or flower:
+   - Identify its common name and scientific name.
+   - Describe its conservation status relative to SDG 15 (Life on Land).
+   - Provide a brief, professional description of the species.
+   - Set isPlant to true.
+
+2. If the image DOES NOT contain a plant or flower:
+   - Set isPlant to false.
+   - Provide a brief, helpful explanation in the description field about why the identification failed (e.g., "The photo appears to show a household object, not a plant").
+
+Photo: {{media url=photoDataUri}}`,
+});
+
+/**
+ * Flow definition for plant identification.
+ */
+const identifyPlantFlow = ai.defineFlow(
+  {
+    name: 'identifyPlantFlow',
+    inputSchema: IdentifyPlantFromImageInputSchema,
+    outputSchema: IdentifyPlantFromImageOutputSchema,
+  },
+  async (input) => {
+    // Explicitly using the model ID that is most reliable in Genkit 1.x
+    const { output } = await identifyPlantPrompt(input, {
       model: 'googleai/gemini-1.5-flash',
-      output: { schema: IdentifyPlantFromImageOutputSchema },
-      config: {
-        safetySettings: [
-          { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
-          { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' },
-          { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
-          { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
-        ],
-      },
-      prompt: [
-        { text: `You are an expert botanist. Your task is to identify the plant or flower in the provided photo. 
-  
-        Instructions:
-        1. Determine if the image actually contains a plant.
-        2. If it is a plant, provide its common name, scientific name, and its conservation status relative to SDG 15 (Life on Land).
-        3. If it is NOT a plant, set isPlant to false and provide a brief explanation in the description field.
-        4. Be accurate and professional.` },
-        { media: { url: input.photoDataUri } }
-      ],
     });
 
     if (!output) {
@@ -64,10 +84,14 @@ export async function identifyPlantFromImage(
     }
 
     return output;
-  } catch (error: any) {
-    console.error("Genkit Identification Error:", error);
-    // Extract meaningful error messages if available
-    const message = error.message || "Failed to analyze image.";
-    throw new Error(message);
   }
+);
+
+/**
+ * Wrapper function to call the identification flow.
+ */
+export async function identifyPlantFromImage(
+  input: IdentifyPlantFromImageInput
+): Promise<IdentifyPlantFromImageOutput> {
+  return identifyPlantFlow(input);
 }

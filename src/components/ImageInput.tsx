@@ -1,10 +1,11 @@
-
 'use client';
 
-import React, { useRef, useState } from 'react';
-import { Camera, Upload, RefreshCw, Leaf } from 'lucide-react';
+import React, { useRef, useState, useEffect } from 'react';
+import { Camera, Upload, RefreshCw, Leaf, AlertCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert';
+import { useToast } from '@/hooks/use-toast';
 
 interface ImageInputProps {
   onImageSelected: (dataUri: string) => void;
@@ -14,9 +15,11 @@ interface ImageInputProps {
 export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProcessing }) => {
   const [mode, setMode] = useState<'idle' | 'webcam' | 'preview'>('idle');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [hasCameraPermission, setHasCameraPermission] = useState<boolean | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { toast } = useToast();
 
   const resizeAndCompress = (source: HTMLVideoElement | HTMLImageElement): string | null => {
     if (!canvasRef.current) return null;
@@ -27,6 +30,9 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     const MAX_DIM = 1024;
     let width = source instanceof HTMLVideoElement ? source.videoWidth : source.width;
     let height = source instanceof HTMLVideoElement ? source.videoHeight : source.height;
+
+    // Safety check for zero dimensions
+    if (width === 0 || height === 0) return null;
 
     if (width > height) {
       if (width > MAX_DIM) {
@@ -44,7 +50,6 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     canvas.height = height;
     ctx.drawImage(source, 0, 0, width, height);
     
-    // Quality 0.6 provides a great balance of clarity and small file size for Gemini
     return canvas.toDataURL('image/jpeg', 0.6);
   };
 
@@ -54,12 +59,19 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } 
       });
+      setHasCameraPermission(true);
       if (videoRef.current) {
         videoRef.current.srcObject = stream;
       }
     } catch (err) {
       console.error("Error accessing webcam:", err);
+      setHasCameraPermission(false);
       setMode('idle');
+      toast({
+        variant: 'destructive',
+        title: 'Camera Access Denied',
+        description: 'Please enable camera permissions in your browser settings to use this feature.',
+      });
     }
   };
 
@@ -67,6 +79,7 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     if (videoRef.current && videoRef.current.srcObject) {
       const stream = videoRef.current.srcObject as MediaStream;
       stream.getTracks().forEach(track => track.stop());
+      videoRef.current.srcObject = null;
     }
   };
 
@@ -112,9 +125,22 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
     }
   };
 
+  // Cleanup effect
+  useEffect(() => {
+    return () => stopWebcam();
+  }, []);
+
   return (
     <Card className="glass-dark p-6 w-full max-w-2xl mx-auto overflow-hidden">
       <div className="relative aspect-video bg-black/40 rounded-xl overflow-hidden flex items-center justify-center border border-white/5 mb-6">
+        <video 
+          ref={videoRef} 
+          autoPlay 
+          muted
+          playsInline 
+          className={mode === 'webcam' ? "w-full h-full object-cover" : "hidden"}
+        />
+
         {mode === 'idle' && (
           <div className="text-center p-8 space-y-4">
             <div className="w-16 h-16 bg-primary/20 rounded-full flex items-center justify-center mx-auto text-primary">
@@ -123,15 +149,6 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
             <h3 className="text-xl font-semibold">Identify a Plant</h3>
             <p className="text-muted-foreground text-sm max-w-xs">Take a photo of leaves or flowers for the best results.</p>
           </div>
-        )}
-
-        {mode === 'webcam' && (
-          <video 
-            ref={videoRef} 
-            autoPlay 
-            playsInline 
-            className="w-full h-full object-cover"
-          />
         )}
 
         {mode === 'preview' && previewUrl && (
@@ -144,6 +161,16 @@ export const ImageInput: React.FC<ImageInputProps> = ({ onImageSelected, isProce
 
         <canvas ref={canvasRef} className="hidden" />
       </div>
+
+      {hasCameraPermission === false && mode === 'webcam' && (
+        <Alert variant="destructive" className="mb-6">
+          <AlertCircle className="h-4 w-4" />
+          <AlertTitle>Camera Access Required</AlertTitle>
+          <AlertDescription>
+            Please allow camera access in your browser to use the identification feature.
+          </AlertDescription>
+        </Alert>
+      )}
 
       <div className="flex flex-wrap gap-4 justify-center">
         {mode === 'idle' && (
