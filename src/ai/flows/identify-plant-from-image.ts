@@ -3,8 +3,8 @@
  * @fileOverview A Genkit flow for identifying plants from an image.
  */
 
-import {ai} from '@/ai/genkit';
-import {z} from 'genkit';
+import { ai, googleAIPlugin } from '@/ai/genkit';
+import { z } from 'genkit';
 
 const IdentifyPlantFromImageInputSchema = z.object({
   photoDataUri: z
@@ -41,9 +41,10 @@ export async function identifyPlantFromImage(
 
 const identifyPlantFromImagePrompt = ai.definePrompt({
   name: 'identifyPlantFromImagePrompt',
-  model: 'googleai/gemini-1.5-flash',
-  input: {schema: IdentifyPlantFromImageInputSchema},
-  output: {schema: IdentifyPlantFromImageOutputSchema},
+  // Use the plugin's model reference instead of a string to avoid 404 resolution issues
+  model: googleAIPlugin.model('gemini-1.5-flash'),
+  input: { schema: IdentifyPlantFromImageInputSchema },
+  output: { schema: IdentifyPlantFromImageOutputSchema },
   config: {
     safetySettings: [
       { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
@@ -70,7 +71,7 @@ const identifyPlantFromImageFlow = ai.defineFlow(
     outputSchema: IdentifyPlantFromImageOutputSchema,
   },
   async input => {
-    const {output} = await identifyPlantFromImagePrompt(input);
+    const { output } = await identifyPlantFromImagePrompt(input);
     if (!output) {
       throw new Error("The AI was unable to generate an identification result for this image.");
     }
