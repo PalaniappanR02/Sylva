@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Leaf, Sprout, ShieldCheck, TreeDeciduous, Loader2 } from 'lucide-react';
+import { Leaf, Sprout, ShieldCheck, TreeDeciduous, Loader2, AlertCircle } from 'lucide-react';
 import { ImageInput } from '@/components/ImageInput';
 import { PlantResult } from '@/components/PlantResult';
 import { RecentScans } from '@/components/RecentScans';
@@ -19,16 +19,12 @@ export default function Home() {
   const db = useFirestore();
   const { user, isUserLoading } = useUser();
 
-  // Handle anonymous sign-in on mount if not already signed in
   useEffect(() => {
     if (!isUserLoading && !user && auth) {
-      signInAnonymously(auth).catch(err => {
-        // Error handled by global listener
-      });
+      signInAnonymously(auth).catch(() => {});
     }
   }, [user, isUserLoading, auth]);
 
-  // Stable query for real-time history
   const scansQuery = useMemoFirebase(() => {
     if (!db || !user) return null;
     return query(
@@ -38,7 +34,7 @@ export default function Home() {
     );
   }, [db, user?.uid]);
 
-  const { data: history, isLoading: isHistoryLoading } = useCollection(scansQuery);
+  const { data: history } = useCollection(scansQuery);
 
   const handleIdentification = async (dataUri: string) => {
     if (!user || !db) {
@@ -51,19 +47,31 @@ export default function Home() {
     }
 
     setIsProcessing(true);
+    setCurrentResult(null);
+
     try {
       const result = await identifyPlantFromImage({ photoDataUri: dataUri });
       
+      if (!result.isPlant) {
+        toast({
+          variant: "destructive",
+          title: "Not a Plant",
+          description: result.description || "We couldn't find a plant in that photo. Try again with a clearer shot.",
+        });
+        setIsProcessing(false);
+        return;
+      }
+
       const scanData = {
         userId: user.uid,
         imageUrl: dataUri,
         commonName: result.commonName,
         scientificName: result.scientificName,
         conservationStatus: result.conservationStatus,
+        description: result.description,
         timestamp: serverTimestamp(),
       };
 
-      // Non-blocking write to Firestore
       const userScansRef = collection(db, "users", user.uid, "plantScans");
       addDocumentNonBlocking(userScansRef, scanData);
       
@@ -76,11 +84,11 @@ export default function Home() {
         title: "Plant Identified!",
         description: `Successfully cataloged ${result.commonName}.`,
       });
-    } catch (error) {
+    } catch (error: any) {
       toast({
         variant: "destructive",
         title: "Identification Failed",
-        description: "There was an error analyzing the plant image. Please try again.",
+        description: error.message || "There was an error analyzing the image. Please check your connection and try again.",
       });
     } finally {
       setIsProcessing(false);

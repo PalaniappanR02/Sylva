@@ -1,4 +1,3 @@
-
 'use client';
 
 import React from 'react';
@@ -11,6 +10,7 @@ interface PlantResultProps {
     commonName: string;
     scientificName: string;
     conservationStatus: string;
+    description?: string;
     photoUrl: string;
   };
 }
@@ -56,11 +56,13 @@ export const PlantResult: React.FC<PlantResultProps> = ({ result }) => {
 
             <div className="glass-dark p-4 rounded-xl border-white/5 flex items-start space-x-4">
               <div className="bg-accent/20 p-2 rounded-lg text-accent shrink-0">
-                <Globe className="w-5 h-5" />
+                <Info className="w-5 h-5" />
               </div>
               <div>
-                <p className="text-xs font-semibold text-white/40 uppercase mb-1">Life on Land Impact</p>
-                <p className="text-sm text-white/80">Every identification contributes to our digital herbarium, supporting biodiversity awareness.</p>
+                <p className="text-xs font-semibold text-white/40 uppercase mb-1">Description</p>
+                <p className="text-sm text-white/80 line-clamp-3 hover:line-clamp-none transition-all cursor-default">
+                  {result.description || "Every identification contributes to our digital herbarium, supporting biodiversity awareness."}
+                </p>
               </div>
             </div>
           </div>

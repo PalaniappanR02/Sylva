@@ -1,4 +1,3 @@
-
 'use server';
 /**
  * @fileOverview A Genkit flow for identifying plants from an image.
@@ -17,13 +16,15 @@ const IdentifyPlantFromImageInputSchema = z.object({
 export type IdentifyPlantFromImageInput = z.infer<typeof IdentifyPlantFromImageInputSchema>;
 
 const IdentifyPlantFromImageOutputSchema = z.object({
-  commonName: z.string().describe('The common name of the identified plant.'),
-  scientificName: z.string().describe('The scientific name of the identified plant.'),
+  isPlant: z.boolean().describe('Whether or not the image contains a plant or flower.'),
+  commonName: z.string().describe('The common name of the identified plant, or "Unknown" if not a plant.'),
+  scientificName: z.string().describe('The scientific name of the identified plant, or "N/A" if not a plant.'),
   conservationStatus: z
     .string()
     .describe(
-      'The conservation status of the identified plant, specifically referencing SDG 15 (Life on Land) if applicable.'
+      'The conservation status of the plant relative to biodiversity (SDG 15). Use "N/A" if not a plant or status unknown.'
     ),
+  description: z.string().describe('A brief description of the plant or why it could not be identified.'),
 });
 export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImageOutputSchema>;
 
@@ -34,13 +35,13 @@ export async function identifyPlantFromImage(
     return await identifyPlantFromImageFlow(input);
   } catch (error: any) {
     console.error("Genkit Flow Error Details:", error);
-    // Provide a more descriptive error back to the UI
-    throw new Error(error.message || "Failed to identify plant. The image might be too large or the AI service is busy.");
+    throw new Error(error.message || "Failed to identify plant. The image might be too complex or the AI service is busy.");
   }
 }
 
 const identifyPlantFromImagePrompt = ai.definePrompt({
   name: 'identifyPlantFromImagePrompt',
+  model: 'googleai/gemini-1.5-flash',
   input: {schema: IdentifyPlantFromImageInputSchema},
   output: {schema: IdentifyPlantFromImageOutputSchema},
   config: {
@@ -51,9 +52,14 @@ const identifyPlantFromImagePrompt = ai.definePrompt({
       { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
     ],
   },
-  prompt: `You are an expert botanist. Identify the plant in this image. 
-  Provide its common name, scientific name, and its conservation status relative to biodiversity conservation (SDG 15).
+  prompt: `You are an expert botanist. Your task is to identify the plant or flower in the provided photo. 
   
+  Instructions:
+  1. Determine if the image actually contains a plant.
+  2. If it is a plant, provide its common name, scientific name, and its conservation status relative to SDG 15 (Life on Land).
+  3. If it is NOT a plant, set isPlant to false and provide a brief explanation.
+  4. Be accurate and professional.
+
   Photo: {{media url=photoDataUri}}`,
 });
 
@@ -66,7 +72,7 @@ const identifyPlantFromImageFlow = ai.defineFlow(
   async input => {
     const {output} = await identifyPlantFromImagePrompt(input);
     if (!output) {
-      throw new Error("The AI was unable to generate a identification result for this image.");
+      throw new Error("The AI was unable to generate an identification result for this image.");
     }
     return output;
   }
