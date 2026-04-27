@@ -1,7 +1,8 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Leaf, Sprout, ShieldCheck, TreeDeciduous, Loader2, AlertCircle } from 'lucide-react';
+import { Leaf, Sprout, ShieldCheck, TreeDeciduous, Loader2 } from 'lucide-react';
 import { ImageInput } from '@/components/ImageInput';
 import { PlantResult } from '@/components/PlantResult';
 import { RecentScans } from '@/components/RecentScans';
@@ -21,7 +22,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!isUserLoading && !user && auth) {
-      signInAnonymously(auth).catch(() => {});
+      signInAnonymously(auth).catch((err) => console.error("Anonymous Sign-in failed", err));
     }
   }, [user, isUserLoading, auth]);
 
@@ -55,8 +56,8 @@ export default function Home() {
       if (!result.isPlant) {
         toast({
           variant: "destructive",
-          title: "Not a Plant",
-          description: result.description || "We couldn't find a plant in that photo. Try again with a clearer shot.",
+          title: "Identification Failed",
+          description: result.description || "No plant detected. Try a clearer photo of leaves or flowers.",
         });
         setIsProcessing(false);
         return;
@@ -81,14 +82,15 @@ export default function Home() {
       });
       
       toast({
-        title: "Plant Identified!",
-        description: `Successfully cataloged ${result.commonName}.`,
+        title: "Success!",
+        description: `${result.commonName} added to your herbarium.`,
       });
     } catch (error: any) {
+      console.error("Handle Identification Error:", error);
       toast({
         variant: "destructive",
-        title: "Identification Failed",
-        description: error.message || "There was an error analyzing the image. Please check your connection and try again.",
+        title: "Service Error",
+        description: error.message || "The AI is currently busy. Please try again in a few seconds.",
       });
     } finally {
       setIsProcessing(false);
@@ -113,7 +115,7 @@ export default function Home() {
           <h1 className="text-5xl font-extrabold tracking-tighter text-white">Sylva</h1>
         </div>
         <p className="text-muted-foreground text-lg max-w-xl">
-          A digital herbarium powered by AI. Discover the flora around you and contribute to sustainable awareness.
+          Your personal digital herbarium. Discover local flora and contribute to SDG 15 biodiversity awareness.
         </p>
       </header>
 
@@ -133,9 +135,9 @@ export default function Home() {
       {!currentResult && !isProcessing && (
         <section className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-12">
           {[
-            { icon: Sprout, label: "AI Analysis", desc: "Instantly identify thousands of plant species with Gemini Vision." },
-            { icon: ShieldCheck, label: "Conservation", desc: "Learn about SDG 15 (Life on Land) and species vulnerability." },
-            { icon: Leaf, label: "Forest Vault", desc: "Keep a persistent history of every discovery you make." }
+            { icon: Sprout, label: "AI Analysis", desc: "Instantly identify plant species with Gemini 1.5 Flash vision." },
+            { icon: ShieldCheck, label: "SDG 15", desc: "Learn about conservation status and species vulnerability." },
+            { icon: Leaf, label: "Forest Vault", desc: "Keep a persistent history of every botanical discovery." }
           ].map((feature, i) => (
             <div key={i} className="glass-dark p-6 rounded-2xl border-white/5 space-y-3">
               <feature.icon className="w-8 h-8 text-accent" />
