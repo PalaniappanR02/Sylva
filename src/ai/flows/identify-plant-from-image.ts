@@ -23,18 +23,17 @@ export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImage
 
 /**
  * Direct identification function using Gemini 1.5 Flash.
- * This approach is more reliable in server actions than registered prompt objects.
+ * Optimized for reliability in Next.js Server Actions.
  */
 export async function identifyPlantFromImage(input: { photoDataUri: string }): Promise<IdentifyPlantFromImageOutput> {
   try {
     const response = await ai.generate({
       model: 'googleai/gemini-1.5-flash',
+      system: `You are an expert botanist specializing in plant identification and biodiversity conservation (SDG 15).
+        Analyze the provided image and return a structured JSON response.`,
       prompt: [
         {
-          text: `You are an expert botanist specializing in plant identification and biodiversity conservation (SDG 15).
-Analyze the provided image.
-
-1. If the image contains a plant or flower:
+          text: `1. If the image contains a plant or flower:
    - Identify its common name and scientific name.
    - Describe its conservation status relative to SDG 15 (Life on Land).
    - Provide a brief, professional description of the species.
@@ -64,13 +63,16 @@ Analyze the provided image.
     });
 
     if (!response.output) {
-      throw new Error("No structured output received from AI.");
+      throw new Error("The AI was unable to generate a structured botanical report. Please try again with a clearer photo.");
     }
 
     return response.output;
   } catch (error: any) {
     console.error("Gemini Identification Error:", error);
-    // Return a structured error response that the UI can handle without crashing
-    throw new Error(error.message || "Failed to analyze plant. Please ensure the photo is clear.");
+    // Standardize error message for the UI
+    const message = error.message?.includes('404') 
+      ? "The plant identification service is currently updating. Please try again in a few minutes."
+      : (error.message || "Failed to analyze plant. Please ensure the photo is clear.");
+    throw new Error(message);
   }
 }
