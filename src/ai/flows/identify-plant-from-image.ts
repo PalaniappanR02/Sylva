@@ -1,9 +1,8 @@
-
 'use server';
 
 /**
  * @fileOverview A robust Genkit flow for identifying plants from an image.
- * Uses Gemini 1.5 Flash for professional botanical identification.
+ * Uses gemini-flash-latest with exponential backoff for production resilience.
  */
 
 import { ai } from '@/ai/genkit';
@@ -20,35 +19,51 @@ const IdentifyPlantFromImageOutputSchema = z.object({
 export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImageOutputSchema>;
 
 export async function identifyPlantFromImage(input: { photoDataUri: string }): Promise<IdentifyPlantFromImageOutput> {
-  try {
-    const response = await ai.generate({
-      model: 'googleai/gemini-1.5-flash',
-      prompt: [
-        {
-          media: {
-            url: input.photoDataUri,
-          },
-        },
-        {
-          text: `You are an expert botanist and conservationist specializing in SDG 15 (Life on Land). 
-          Analyze the image and provide a highly accurate species identification.
-          
-          If the image is not a plant, tree, or flower, set isPlant to false.
-          Focus on scientific accuracy to support global biodiversity monitoring.`,
-        },
-      ],
-      output: {
-        schema: IdentifyPlantFromImageOutputSchema,
-      },
-    });
+  const maxRetries = 3;
+  let currentDelay = 2000;
 
-    const output = response.output;
-    if (!output) {
-      throw new Error("The AI could not identify this image. Please ensure the plant is clearly visible.");
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      const response = await ai.generate({
+        model: 'googleai/gemini-flash-latest',
+        prompt: [
+          {
+            media: {
+              url: input.photoDataUri,
+            },
+          },
+          {
+            text: `You are an expert botanist and conservationist specializing in SDG 15 (Life on Land). 
+            Analyze the image and provide a highly accurate species identification.
+            
+            Return ONLY valid JSON. Do not include any markdown formatting like \`\`\`json or any conversational text.
+            
+            If the image is not a plant, tree, or flower, set isPlant to false.
+            Focus on scientific accuracy to support global biodiversity monitoring.`,
+          },
+        ],
+        output: {
+          schema: IdentifyPlantFromImageOutputSchema,
+        },
+      });
+
+      const output = response.output;
+      if (!output) {
+        throw new Error("The AI could not identify this image. Please ensure the plant is clearly visible.");
+      }
+      return output;
+    } catch (error: any) {
+      const isRetryable = error.status === 503 || error.status === 429 || error.message?.includes('503') || error.message?.includes('429');
+      
+      if (isRetryable && attempt < maxRetries - 1) {
+        await new Promise((resolve) => setTimeout(resolve, currentDelay));
+        currentDelay *= 2; // Exponential backoff
+        continue;
+      }
+      
+      console.error(`AI Generation Error (Attempt ${attempt + 1}):`, error);
+      throw new Error(error.message || "Botanical identification is temporarily unavailable.");
     }
-    return output;
-  } catch (error: any) {
-    console.error("AI Generation Error:", error);
-    throw new Error(error.message || "Botanical identification is temporarily unavailable.");
   }
+  throw new Error("Identification failed after multiple attempts.");
 }
