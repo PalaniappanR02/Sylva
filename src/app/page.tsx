@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -32,7 +31,7 @@ export interface PlantScan extends IdentifyPlantFromImageOutput {
 
 export default function Home() {
   const [isProcessing, setIsProcessing] = useState(false);
-  const [currentResult, setCurrentResult] = useState<PlantScan | null>(null);
+  const [currentResult, setCurrentResult] = useState<(IdentifyPlantFromImageOutput & { photoUrl: string; latitude?: number; longitude?: number; locationName?: string; }) | null>(null);
   const [viewMode, setViewMode] = useState<'gallery' | 'map'>('gallery');
   const { toast } = useToast();
   const auth = useAuth();
@@ -64,7 +63,6 @@ export default function Home() {
     setCurrentResult(null);
 
     try {
-      // 1. Get Geolocation
       let latitude: number | undefined;
       let longitude: number | undefined;
       let locationName: string | undefined;
@@ -88,7 +86,6 @@ export default function Home() {
         });
       }
 
-      // 2. AI Identification
       const result = await identifyPlantFromImage({ photoDataUri: dataUri });
       
       if (!result.isPlant) {
@@ -101,12 +98,10 @@ export default function Home() {
         return;
       }
 
-      // 3. Upload to Storage
       const storageRef = ref(storage, `users/${user.uid}/scans/${Date.now()}.jpg`);
       await uploadString(storageRef, dataUri, 'data_url');
       const imageUrl = await getDownloadURL(storageRef);
 
-      // 4. Save to Firestore
       const scanData: PlantScan = {
         ...result,
         userId: user.uid,
@@ -120,7 +115,13 @@ export default function Home() {
       const userScansRef = collection(db, "users", user.uid, "plantScans");
       addDocumentNonBlocking(userScansRef, scanData);
       
-      setCurrentResult(scanData);
+      setCurrentResult({
+        ...result,
+        photoUrl: imageUrl,
+        latitude,
+        longitude,
+        locationName,
+      });
       
       toast({
         title: "Success!",
@@ -168,10 +169,7 @@ export default function Home() {
         
         {currentResult && (
           <div className="w-full max-w-4xl pt-8">
-            <PlantResult result={{
-              ...currentResult,
-              photoUrl: currentResult.imageUrl
-            }} />
+            <PlantResult result={currentResult} />
           </div>
         )}
       </section>
