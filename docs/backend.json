@@ -1,0 +1,82 @@
+{
+  "entities": {
+    "PlantScan": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PlantScan",
+      "type": "object",
+      "description": "Represents a successful plant identification scan performed by a user, storing details about the identified plant and the scan context.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the PlantScan entity."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the User who performed this scan. (Relationship: User 1:N PlantScan)"
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "The date and time when the plant identification scan was successfully completed.",
+          "format": "date-time"
+        },
+        "imageUrl": {
+          "type": "string",
+          "description": "The URL of the image that was used for plant identification.",
+          "format": "uri"
+        },
+        "commonName": {
+          "type": "string",
+          "description": "The common name of the identified plant, as returned by the Gemini API."
+        },
+        "scientificName": {
+          "type": "string",
+          "description": "The scientific name of the identified plant, as returned by the Gemini API."
+        },
+        "conservationStatus": {
+          "type": "string",
+          "description": "The conservation status of the identified plant, linked to SDG 15, as returned by the Gemini API."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "timestamp",
+        "imageUrl",
+        "commonName",
+        "scientificName",
+        "conservationStatus"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}/plantScans/{plantScanId}",
+        "definition": {
+          "entityName": "PlantScan",
+          "schema": {
+            "$ref": "#/backend/entities/PlantScan"
+          },
+          "description": "Collection of plant identification scans performed by a specific user. Each document represents a successful scan and includes denormalized 'userId' for authorization independence, though the path also provides this context.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier of the user who performed the plant scan. This parameter ensures path-based ownership for security rules."
+            },
+            {
+              "name": "plantScanId",
+              "description": "The unique identifier for a specific plant identification scan."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The recommended Firestore structure for the Sylva application centers around organizing user-specific data using hierarchical paths, which is critical for ensuring robust authorization independence and supporting efficient queries (QAPs). \n\n1.  \n    **User-Centric Hierarchy**: All `PlantScan` entities are stored as documents within a subcollection under the authenticated user's document. The path `/users/{userId}/plantScans/{plantScanId}` is adopted. This structure inherently links each `PlantScan` to its owner (`{userId}`) directly through its path.\n\n2.  \n    **Authorization Independence**: This design achieves authorization independence by embedding the owner's `userId` directly into the document path. Firestore security rules can then evaluate `request.auth.uid == userId` without needing to perform any `get()` operations on parent documents or other collections. For instance, a rule like `allow read, write: if request.auth.uid == userId;` is entirely self-contained within the context of the requested document's path. The `PlantScan` entity also includes a `userId` field, which further denormalizes the ownership information within the document itself, adding another layer of clarity and enabling certain types of queries (though the path remains primary for rules).\n\n3.  \n    **QAPs (Rules are not Filters)**: The structural segregation of `PlantScan` documents by `userId` directly supports QAPs. When a user requests their \"Recent Scans Gallery,\" their client-side query targets `db.collection('users').doc(request.auth.uid).collection('plantScans')`. Because the security rules enforce that `request.auth.uid` must match the `{userId}` in the path, any `list` operation initiated by an authenticated user will automatically be scoped to *only* their own `plantScans` subcollection. The security rules do not have to filter out results belonging to other users; the database access itself is already constrained to the user's data. This prevents inefficient and insecure client-side filtering and ensures that only data authorized for the requesting user is ever returned. Ordering can be applied by `timestamp` without impacting security. This design makes the intent clear: only the owner can access their scans."
+  }
+}

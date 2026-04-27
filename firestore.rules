@@ -1,0 +1,102 @@
+/**
+ * FIRESTORE SECURITY RULES
+ *
+ * CORE PHILOSOPHY:
+ * This ruleset enforces a strict user-ownership model designed for the Sylva application. 
+ * Access to data is tied directly to the authenticated user's identity, ensuring that 
+ * users can only interact with their own plant identification history.
+ *
+ * DATA STRUCTURE:
+ * The database is organized hierarchically: /users/{userId}/plantScans/{plantScanId}.
+ * This path-based nesting allows for simple, performant authorization checks without 
+ * requiring additional document lookups (get() calls).
+ *
+ * KEY SECURITY DECISIONS:
+ * 1. Path-Based Authorization: We rely on the {userId} parameter in the document path 
+ *    to verify ownership against the 'request.auth.uid'.
+ * 2. Ownership Denormalization: While the path provides ownership context, the 
+ *    'userId' field is also required within the 'PlantScan' document to ensure 
+ *    relational integrity and support future cross-collection queries if needed.
+ * 3. Restricted Listing: Users are explicitly prevented from listing other users. 
+ *    Listing is only permitted within their own 'plantScans' subcollection.
+ * 4. Immutable Identity: Once a 'PlantScan' is created, the 'userId' field 
+ *    is immutable, preventing the transfer of records between users.
+ *
+ * DENORMALIZATION FOR AUTHORIZATION:
+ * By nesting 'plantScans' under the user document, we avoid the cost and latency 
+ * of fetching a separate "permissions" or "membership" document for every scan 
+ * the user views.
+ */
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // --- HELPER FUNCTIONS ---
+
+    /**
+     * @description Basic check to see if the user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * @description Checks if the authenticated user's UID matches the provided userId.
+     * @param userId The UID to check ownership against.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    /**
+     * @description Combines ownership check with document existence for destructive operations.
+     * @param userId The UID to check ownership against.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    // --- COLLECTION RULES ---
+
+    /**
+     * @description Rules for the User root document.
+     * @path /users/{userId}
+     * @allow (create) Authenticated user creates their own profile.
+     * @deny (list) Attempting to fetch a list of all users in the system.
+     * @principle Ownership-based access for user profiles.
+     */
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false; // Users should not be listable in this app.
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+
+      /**
+       * @description Rules for plant scans performed by a specific user.
+       * @path /users/{userId}/plantScans/{plantScanId}
+       * @allow (create) User 'A' creates a scan document under their own UID path.
+       * @deny (create) User 'A' tries to create a scan document under User 'B's path.
+       * @principle Enforces path-based ownership and validates relational integrity of the 'userId' field.
+       */
+      match /plantScans/{plantScanId} {
+        
+        // Read Access: Only the owner can see their scans.
+        allow get, list: if isOwner(userId);
+
+        // Write Access: Create
+        // Validates that the internal 'userId' field matches the path parameter for integrity.
+        allow create: if isOwner(userId) && request.resource.data.userId == userId;
+
+        // Write Access: Update
+        // Ensures the document exists, user is owner, and the 'userId' field is immutable.
+        allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+
+        // Write Access: Delete
+        // Ensures the document exists and the user is the owner.
+        allow delete: if isExistingOwner(userId);
+      }
+    }
+  }
+}
