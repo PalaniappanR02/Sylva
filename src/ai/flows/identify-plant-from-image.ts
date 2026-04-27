@@ -53,6 +53,7 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
       }
       return output;
     } catch (error: any) {
+      // Retry logic for 503 (High Demand) or 429 (Rate Limit)
       const isRetryable = error.status === 503 || error.status === 429 || error.message?.includes('503') || error.message?.includes('429');
       
       if (isRetryable && attempt < maxRetries - 1) {
