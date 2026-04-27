@@ -1,10 +1,7 @@
+
 'use server';
 /**
  * @fileOverview A Genkit flow for identifying plants from an image.
- *
- * - identifyPlantFromImage - A function that handles the plant identification process.
- * - IdentifyPlantFromImageInput - The input type for the identifyPlantFromImage function.
- * - IdentifyPlantFromImageOutput - The return type for the identifyPlantFromImage function.
  */
 
 import {ai} from '@/ai/genkit';
@@ -33,7 +30,12 @@ export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImage
 export async function identifyPlantFromImage(
   input: IdentifyPlantFromImageInput
 ): Promise<IdentifyPlantFromImageOutput> {
-  return identifyPlantFromImageFlow(input);
+  try {
+    return await identifyPlantFromImageFlow(input);
+  } catch (error) {
+    console.error("Genkit Flow Error:", error);
+    throw new Error("Failed to identify plant. The image might be too large or the AI service is unavailable.");
+  }
 }
 
 const identifyPlantFromImagePrompt = ai.definePrompt({
@@ -62,6 +64,9 @@ const identifyPlantFromImageFlow = ai.defineFlow(
   },
   async input => {
     const {output} = await identifyPlantFromImagePrompt(input);
-    return output!;
+    if (!output) {
+      throw new Error("The AI was unable to generate a valid identification for this image.");
+    }
+    return output;
   }
 );

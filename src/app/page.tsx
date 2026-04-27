@@ -2,45 +2,71 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Leaf, Sprout, ShieldCheck, TreeDeciduous } from 'lucide-react';
+import { Leaf, Sprout, ShieldCheck, TreeDeciduous, Loader2 } from 'lucide-react';
 import { ImageInput } from '@/components/ImageInput';
 import { PlantResult } from '@/components/PlantResult';
 import { RecentScans } from '@/components/RecentScans';
 import { identifyPlantFromImage } from '@/ai/flows/identify-plant-from-image';
 import { saveScan, getRecentScans, type PlantScan } from '@/app/actions/scans';
 import { useToast } from '@/hooks/use-toast';
+import { useAuth, useUser } from '@/firebase';
+import { signInAnonymously } from 'firebase/auth';
 
 export default function Home() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [currentResult, setCurrentResult] = useState<PlantScan | null>(null);
   const [history, setHistory] = useState<PlantScan[]>([]);
   const { toast } = useToast();
+  const auth = useAuth();
+  const { user, isUserLoading } = useUser();
 
+  // Handle anonymous sign-in on mount if not already signed in
   useEffect(() => {
-    loadHistory();
-  }, []);
+    if (!isUserLoading && !user && auth) {
+      signInAnonymously(auth).catch(err => {
+        console.error("Auth error:", err);
+      });
+    }
+  }, [user, isUserLoading, auth]);
 
-  const loadHistory = async () => {
-    const scans = await getRecentScans();
+  // Load history when user is available
+  useEffect(() => {
+    if (user) {
+      loadHistory(user.uid);
+    }
+  }, [user]);
+
+  const loadHistory = async (uid: string) => {
+    const scans = await getRecentScans(uid);
     setHistory(scans);
   };
 
   const handleIdentification = async (dataUri: string) => {
+    if (!user) {
+      toast({
+        variant: "destructive",
+        title: "Authentication Required",
+        description: "Please wait while we set up your session.",
+      });
+      return;
+    }
+
     setIsProcessing(true);
     try {
       const result = await identifyPlantFromImage({ photoDataUri: dataUri });
       
       const scanData = {
-        photoUrl: dataUri,
+        imageUrl: dataUri,
         commonName: result.commonName,
         scientificName: result.scientificName,
         conservationStatus: result.conservationStatus,
       };
 
-      const saveResponse = await saveScan(scanData);
+      const saveResponse = await saveScan(user.uid, scanData);
       
       const newScan: PlantScan = {
         ...scanData,
+        userId: user.uid,
         id: saveResponse.id,
         timestamp: Date.now(),
       };
@@ -64,9 +90,16 @@ export default function Home() {
     }
   };
 
+  if (isUserLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
   return (
     <main className="container mx-auto px-4 py-8 min-h-screen flex flex-col space-y-12 pb-24">
-      {/* Header Section */}
       <header className="flex flex-col items-center text-center space-y-4 pt-8">
         <div className="flex items-center space-x-3 mb-2">
           <div className="w-12 h-12 bg-primary flex items-center justify-center rounded-2xl shadow-lg rotate-12">
@@ -79,7 +112,6 @@ export default function Home() {
         </p>
       </header>
 
-      {/* Main Action Section */}
       <section className="flex flex-col items-center space-y-8">
         <ImageInput 
           onImageSelected={handleIdentification} 
@@ -88,12 +120,14 @@ export default function Home() {
         
         {currentResult && (
           <div className="w-full max-w-4xl pt-8">
-            <PlantResult result={currentResult} />
+            <PlantResult result={{
+              ...currentResult,
+              photoUrl: currentResult.imageUrl
+            }} />
           </div>
         )}
       </section>
 
-      {/* Features Grid (Mobile/Utility) */}
       {!currentResult && !isProcessing && (
         <section className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-12">
           {[
@@ -110,9 +144,8 @@ export default function Home() {
         </section>
       )}
 
-      {/* Footer Gallery Section */}
       <footer className="mt-auto pt-16">
-        <RecentScans scans={history} />
+        <RecentScans scans={history.map(s => ({ ...s, photoUrl: s.imageUrl }))} />
       </footer>
     </main>
   );
