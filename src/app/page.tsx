@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -89,8 +88,8 @@ export default function Home() {
       console.error("Handle Identification Error:", error);
       toast({
         variant: "destructive",
-        title: "Service Error",
-        description: error.message || "The AI is currently busy. Please try again in a few seconds.",
+        title: "Identification Error",
+        description: error.message || "Something went wrong while identifying the plant. Please try again.",
       });
     } finally {
       setIsProcessing(false);
