@@ -37,6 +37,33 @@ export interface PlantScan extends IdentifyPlantFromImageOutput {
   locationName?: string;
 }
 
+const PRESET_FLORA: PlantResultData[] = [
+  {
+    isPlant: true,
+    commonName: "Neem",
+    scientificName: "Azadirachta indica",
+    conservationStatus: "Least Concern",
+    description: "A fast-growing evergreen tree known for its medicinal properties and pest-resistant qualities. Essential for ecosystem health in dry regions.",
+    photoUrl: "/presets/neem.png"
+  },
+  {
+    isPlant: true,
+    commonName: "Hibiscus",
+    scientificName: "Hibiscus rosa-sinensis",
+    conservationStatus: "Vulnerable in Wild",
+    description: "A vibrant flowering shrub that supports diverse pollinators. Its presence indicates a healthy, biodiverse urban garden environment.",
+    photoUrl: "/presets/hibiscus.png"
+  },
+  {
+    isPlant: true,
+    commonName: "Banyan",
+    scientificName: "Ficus benghalensis",
+    conservationStatus: "Least Concern",
+    description: "The national tree of India, known for its extensive aerial roots. It provides vast canopy cover and is a keystone species for avian life.",
+    photoUrl: "/presets/banyan.png"
+  }
+];
+
 export default function Home() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [currentResult, setCurrentResult] = useState<PlantResultData | null>(null);
@@ -71,13 +98,18 @@ export default function Home() {
     setCurrentResult(null);
 
     try {
-      // 1. Parallelize Tasks: Start everything at once
+      // 1. Start AI and Upload immediately
+      const aiPromise = identifyPlantFromImage({ photoDataUri: dataUri });
       
-      // Fast Geolocation (doesn't block on reverse geocoding)
+      const storagePath = `users/${user.uid}/scans/${Date.now()}.jpg`;
+      const storageRef = ref(storage, storagePath);
+      const uploadPromise = uploadString(storageRef, dataUri, 'data_url').then(snap => getDownloadURL(snap.ref));
+
+      // 2. Start Geolocation in parallel but DON'T block the UI result on it
       const locationPromise = new Promise<{lat?: number, lon?: number}>(async (resolve) => {
         try {
           const pos = await new Promise<GeolocationPosition>((res, rej) => {
-            navigator.geolocation.getCurrentPosition(res, rej, { timeout: 2000, enableHighAccuracy: true });
+            navigator.geolocation.getCurrentPosition(res, rej, { timeout: 3000, enableHighAccuracy: true });
           });
           resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude });
         } catch (err) {
@@ -85,40 +117,43 @@ export default function Home() {
         }
       });
 
-      const aiPromise = identifyPlantFromImage({ photoDataUri: dataUri });
-      
-      const storagePath = `users/${user.uid}/scans/${Date.now()}.jpg`;
-      const storageRef = ref(storage, storagePath);
-      const uploadPromise = uploadString(storageRef, dataUri, 'data_url').then(snap => getDownloadURL(snap.ref));
+      // 3. Await AI Result FIRST for the fastest user feedback
+      const aiResult = await aiPromise;
 
-      // Await results
-      const [locResult, aiResult, imageUrl] = await Promise.all([
-        locationPromise,
-        aiPromise,
-        uploadPromise
-      ]);
+      // Show result immediately (even if it's not a plant, we display the finding)
+      setCurrentResult({
+        ...aiResult,
+        photoUrl: dataUri,
+        locationName: "Detecting location...",
+      });
 
       if (!aiResult.isPlant) {
-        toast({
-          variant: "destructive",
-          title: "Species Not Detected",
-          description: "Our AI couldn't find a plant in this photo. Please try a clearer shot.",
-        });
         setIsProcessing(false);
         return;
       }
 
-      // 2. Fetch location name in parallel BUT don't block the UI result
+      // 4. Await remaining data in background (Upload and Geolocation)
+      // Wrap upload in a catch to ensure analysis succeeds even if storage fails
+      const safeUploadPromise = uploadPromise.catch(err => {
+        console.warn("Storage upload failed, using local fallback:", err);
+        return dataUri; 
+      });
+
+      const [imageUrl, locResult] = await Promise.all([
+        safeUploadPromise,
+        locationPromise
+      ]);
+
+      // Fetch location name
       let locationName = "Local Discovery";
       if (locResult.lat && locResult.lon) {
-        fetch(`https://nominatim.openstreetmap.org/reverse?lat=${locResult.lat}&lon=${locResult.lon}&format=json`, {
-          headers: { 'User-Agent': 'Sylva-App' }
-        })
-        .then(res => res.json())
-        .then(data => {
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${locResult.lat}&lon=${locResult.lon}&format=json`, {
+            headers: { 'User-Agent': 'Sylva-App' }
+          });
+          const data = await res.json();
           locationName = data?.address?.suburb || data?.address?.city || data?.address?.town || "Local Discovery";
-        })
-        .catch(() => {});
+        } catch (e) {}
       }
       
       const scanData: PlantScan = {
@@ -134,6 +169,7 @@ export default function Home() {
       const userScansRef = collection(db, "users", user.uid, "plantScans");
       addDocumentNonBlocking(userScansRef, scanData);
       
+      // Update UI with final permanent URL and location
       setCurrentResult({
         ...aiResult,
         photoUrl: imageUrl,
@@ -148,10 +184,21 @@ export default function Home() {
       });
     } catch (error: any) {
       console.error("Analysis Error:", error);
+      
+      const isRetryable = 
+        error.status === 503 || 
+        error.status === 429 || 
+        error.message?.includes('503') || 
+        error.message?.includes('429') ||
+        error.message?.includes('fetch failed') ||
+        error.message?.includes('quota');
+      
       toast({
         variant: "destructive",
-        title: "Analysis Failed",
-        description: error.message || "Something went wrong during botanical analysis.",
+        title: isRetryable ? "Service at Capacity" : "Analysis Failed",
+        description: isRetryable 
+          ? "The AI service is currently busy due to high demand. Please try again in 15 seconds." 
+          : (error.message || "Something went wrong during botanical analysis."),
       });
     } finally {
       setIsProcessing(false);
@@ -241,19 +288,40 @@ export default function Home() {
       )}
 
       {!currentResult && !isProcessing && viewMode === 'gallery' && (
-        <section className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-12">
-          {[
-            { icon: Sprout, label: "AI Analysis", desc: "Real-time species identification using Gemini Flash." },
-            { icon: ShieldCheck, label: "Biodiversity", desc: "Monitor conservation status and support SDG 15." },
-            { icon: MapIcon, label: "Mapping", desc: "Visualize and record species distribution locally." }
-          ].map((feature, i) => (
-            <div key={i} className="glass-dark p-6 rounded-2xl border-white/5 space-y-3">
-              <feature.icon className="w-8 h-8 text-accent" />
-              <h3 className="text-lg font-bold">{feature.label}</h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">{feature.desc}</p>
+        <div className="space-y-12">
+          <section className="pt-8">
+            <h2 className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-6 text-center">Try Sample Species</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              {PRESET_FLORA.map((plant, i) => (
+                <button 
+                  key={i} 
+                  onClick={() => setCurrentResult(plant)}
+                  className="group relative overflow-hidden rounded-2xl aspect-[4/3] glass-dark border border-white/5 hover:border-primary/50 transition-all"
+                >
+                  <img src={plant.photoUrl} alt={plant.commonName} className="absolute inset-0 w-full h-full object-cover opacity-60 group-hover:opacity-80 transition-opacity" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/80 to-transparent flex flex-col justify-end p-6 text-left">
+                    <p className="text-xs font-bold text-primary mb-1 uppercase">{plant.scientificName}</p>
+                    <h3 className="text-xl font-black text-white">{plant.commonName}</h3>
+                  </div>
+                </button>
+              ))}
             </div>
-          ))}
-        </section>
+          </section>
+
+          <section className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-12">
+            {[
+              { icon: Sprout, label: "AI Analysis", desc: "Real-time species identification using Gemini Flash." },
+              { icon: ShieldCheck, label: "Biodiversity", desc: "Monitor conservation status and support SDG 15." },
+              { icon: MapIcon, label: "Mapping", desc: "Visualize and record species distribution locally." }
+            ].map((feature, i) => (
+              <div key={i} className="glass-dark p-6 rounded-2xl border-white/5 space-y-3">
+                <feature.icon className="w-8 h-8 text-accent" />
+                <h3 className="text-lg font-bold">{feature.label}</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">{feature.desc}</p>
+              </div>
+            ))}
+          </section>
+        </div>
       )}
     </main>
   );

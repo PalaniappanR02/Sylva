@@ -20,8 +20,8 @@ const IdentifyPlantFromImageOutputSchema = z.object({
 export type IdentifyPlantFromImageOutput = z.infer<typeof IdentifyPlantFromImageOutputSchema>;
 
 export async function identifyPlantFromImage(input: { photoDataUri: string }): Promise<IdentifyPlantFromImageOutput> {
-  const maxRetries = 2;
-  let currentDelay = 500; // Faster initial retry delay
+  const maxRetries = 4;
+  let currentDelay = 3000; 
 
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
@@ -37,10 +37,14 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
             text: `You are an expert botanist and conservationist specializing in SDG 15 (Life on Land). 
             Analyze the image and provide a highly accurate species identification.
             
-            If the image is not a plant, tree, or flower, set isPlant to false.
-            Focus on scientific accuracy to support global biodiversity monitoring.
+            If the image is not a plant, tree, or flower:
+            1. Set isPlant to false.
+            2. In commonName, briefly state what the object is (e.g., 'Architectural Structure', 'Domestic Animal').
+            3. In description, explain that the object is not a botanical species and briefly mention its relevance (or lack thereof) to biodiversity.
             
-            Return ONLY the identification data for the primary species visible.`,
+            If it IS a plant, focus on scientific accuracy to support global biodiversity monitoring.
+            
+            Return ONLY the identification data for the primary species or object visible.`,
           },
         ],
         output: {
@@ -54,11 +58,25 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
       }
       return output;
     } catch (error: any) {
-      const isRetryable = error.status === 503 || error.status === 429 || error.message?.includes('503') || error.message?.includes('429');
+      const errorMsg = error.message?.toLowerCase() || "";
+      const isRetryable = 
+        error.status === 503 || 
+        error.status === 429 || 
+        errorMsg.includes('503') || 
+        errorMsg.includes('429') ||
+        errorMsg.includes('fetch failed') ||
+        errorMsg.includes('quota');
       
       if (isRetryable && attempt < maxRetries - 1) {
-        await new Promise((resolve) => setTimeout(resolve, currentDelay));
-        currentDelay *= 2;
+        // SMART RETRY: Try to parse the wait time from the error message
+        // Example: "Please retry in 19.275868809s."
+        const match = errorMsg.match(/retry in ([\d.]+)s/);
+        const waitTime = match ? parseFloat(match[1]) * 1000 + 1500 : currentDelay;
+        
+        console.warn(`[Sylva AI] Quota reached. Attempt ${attempt + 1}/${maxRetries}. Waiting ${Math.round(waitTime/1000)}s...`);
+        
+        await new Promise((resolve) => setTimeout(resolve, waitTime));
+        currentDelay *= 3; // Fallback backoff
         continue;
       }
       
@@ -66,5 +84,5 @@ export async function identifyPlantFromImage(input: { photoDataUri: string }): P
       throw new Error(error.message || "Identification service error.");
     }
   }
-  throw new Error("Botanical identification is currently under high load. Please try again in a moment.");
+  throw new Error("The botanical service is currently at maximum capacity. Please wait 30 seconds before your next discovery.");
 }
